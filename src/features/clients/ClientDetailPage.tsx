@@ -15,7 +15,11 @@ import { SessionsPanel } from '../workout/SessionsPanel'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
 import { JumpSection } from '../jump/JumpSection'
 import { VelocitySection } from '../jump/VelocitySection'
-import { saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
+import { clientToEdit, levelLabel, saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
+import { ClientPrivateNotes, LatestBody } from './ClientSideCards'
+import { ageAt } from '../../lib/bodycomp'
+import { todayISO } from '../../lib/measurements'
+import type { ClientLevel } from '../../lib/types'
 import { StatusPill } from './StatusPill'
 
 const TIMEZONES = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/London', 'America/Mexico_City', 'America/Bogota', 'America/Argentina/Buenos_Aires']
@@ -30,7 +34,7 @@ export function ClientDetailPage() {
   const [confirming, setConfirming] = useState<ClientStatus | null>(null)
 
   useEffect(() => {
-    if (client && !form) setForm({ displayName: client.displayName, goals: client.goals, equipment: client.equipment, timezone: client.timezone, sex: client.sex ?? '', birthDate: client.birthDate ?? '' })
+    if (client && !form) setForm(clientToEdit(client))
   }, [client, form])
 
   if (loading) {
@@ -44,13 +48,11 @@ export function ClientDetailPage() {
     return <Notice tone="error">No encontramos esta ficha o no tienes acceso a ella.</Notice>
   }
 
-  const dirty =
-    form.displayName !== client.displayName ||
-    form.goals !== client.goals ||
-    form.equipment !== client.equipment ||
-    form.timezone !== client.timezone ||
-    form.sex !== (client.sex ?? '') ||
-    form.birthDate !== (client.birthDate ?? '')
+  const original = clientToEdit(client)
+  const dirty = (Object.keys(form) as (keyof ClientEdit)[]).some((k) => form[k] !== original[k])
+  const age = form.birthDate ? ageAt(form.birthDate, todayISO()) : null
+  const savedAge = client.birthDate ? ageAt(client.birthDate, todayISO()) : null
+  const set = <K extends keyof ClientEdit>(key: K, value: ClientEdit[K]) => setForm({ ...form, [key]: value })
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
@@ -95,53 +97,54 @@ export function ClientDetailPage() {
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight">{client.displayName}</h1>
         <StatusPill status={client.status} />
+        <p className="w-full text-sm text-muted">
+          {[savedAge != null ? `${savedAge} años` : null, client.level ? levelLabel[client.level] : null, `Cliente desde ${formatDate(client.startDate)}`]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card>
           <form onSubmit={onSave} className="flex flex-col gap-4">
             <h2 className="text-lg font-bold">Ficha</h2>
-            <Field label="Nombre" value={form.displayName} maxLength={80} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
-            <TextArea
-              label="Objetivos deportivos"
-              value={form.goals}
-              maxLength={2000}
-              placeholder="Ej.: ganar fuerza en básicos, preparar una carrera de 10 km…"
-              onChange={(e) => setForm({ ...form, goals: e.target.value })}
-            />
-            <TextArea
-              label="Material disponible"
-              value={form.equipment}
-              maxLength={1000}
-              placeholder="Ej.: gimnasio completo, o en casa con mancuernas de 10 kg"
-              onChange={(e) => setForm({ ...form, equipment: e.target.value })}
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="sexo" className="text-sm font-medium text-muted">
-                  Sexo
-                </label>
-                <select
-                  id="sexo"
-                  value={form.sex}
-                  onChange={(e) => setForm({ ...form, sex: e.target.value as ClientEdit['sex'] })}
-                  className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
-                >
-                  <option value="">Sin indicar</option>
-                  <option value="female">Mujer</option>
-                  <option value="male">Hombre</option>
-                </select>
+            <FormGroup title="Datos personales">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nombre y apellidos" value={form.displayName} maxLength={80} onChange={(e) => set('displayName', e.target.value)} />
+                <Field label="Teléfono (opcional)" type="tel" inputMode="tel" value={form.phone} maxLength={30} onChange={(e) => set('phone', e.target.value.replace(/[^0-9+() .-]/g, ''))} />
+                <Select label="Sexo" value={form.sex} onChange={(v) => set('sex', v as ClientEdit['sex'])} options={[['', 'Sin indicar'], ['female', 'Mujer'], ['male', 'Hombre']]} />
+                <Field
+                  label="Fecha de nacimiento"
+                  type="date"
+                  value={form.birthDate}
+                  min="1900-01-01"
+                  max={todayISO()}
+                  hint={age != null ? `${age} años` : 'La edad se calcula sola.'}
+                  onChange={(e) => set('birthDate', e.target.value)}
+                />
               </div>
-              <Field
-                label="Fecha de nacimiento"
-                type="date"
-                value={form.birthDate}
-                min="1900-01-01"
-                max={new Date().toISOString().slice(0, 10)}
-                onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
+            </FormGroup>
+            <FormGroup title="Entrenamiento">
+              <Select
+                label="Nivel de entrenamiento"
+                value={form.level}
+                onChange={(v) => set('level', v as ClientLevel)}
+                options={(Object.keys(levelLabel) as ClientLevel[]).map((k) => [k, levelLabel[k]])}
               />
-            </div>
-            <p className="-mt-2 text-xs text-faint">Solo se usan para calcular el % de grasa en las mediciones.</p>
+              <TextArea label="Objetivos" value={form.goals} maxLength={2000} placeholder="Ej.: ganar fuerza en básicos, preparar una carrera de 10 km…" onChange={(e) => set('goals', e.target.value)} />
+              <TextArea label="Disponibilidad" value={form.availability} maxLength={1000} placeholder="Ej.: lunes, miércoles y viernes por la tarde, 1 hora" onChange={(e) => set('availability', e.target.value)} />
+              <TextArea label="Material disponible" value={form.equipment} maxLength={1000} placeholder="Ej.: gimnasio completo, o en casa con mancuernas de 10 kg" onChange={(e) => set('equipment', e.target.value)} />
+              <TextArea label="Historial deportivo" value={form.sportsHistory} maxLength={2000} placeholder="Ej.: fútbol 10 años, 2 años de gimnasio" onChange={(e) => set('sportsHistory', e.target.value)} />
+            </FormGroup>
+            <FormGroup title="Salud">
+              <TextArea
+                label="Lesiones y antecedentes relevantes"
+                value={form.injuries}
+                maxLength={2000}
+                hint="Apunta solo lo necesario para entrenar con seguridad. El cliente puede ver este campo."
+                onChange={(e) => set('injuries', e.target.value)}
+              />
+            </FormGroup>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="tz" className="text-sm font-medium text-muted">
                 Zona horaria
@@ -178,6 +181,9 @@ export function ClientDetailPage() {
               <dd>{formatDate(client.startDate)}</dd>
             </dl>
           </Card>
+
+          <LatestBody clientId={client.id} trainerId={user.uid} />
+          <ClientPrivateNotes clientId={client.id} trainerId={user.uid} />
 
           <Card className="flex flex-col gap-3">
             <h2 className="text-lg font-bold">Acceso</h2>
@@ -225,6 +231,38 @@ export function ClientDetailPage() {
       <JumpSection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" clientName={client.displayName.split(' ')[0]} />
       <VelocitySection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" />
       <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
+    </div>
+  )
+}
+
+function FormGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="flex flex-col gap-4 border-t border-line pt-4">
+      <legend className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">{title}</legend>
+      {children}
+    </fieldset>
+  )
+}
+
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+  const id = label.toLowerCase().replace(/[^a-z]+/g, '-')
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-muted">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+      >
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }

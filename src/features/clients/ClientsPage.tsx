@@ -10,10 +10,10 @@ import { daysUntil, formatDate } from '../../lib/dates'
 import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
 import { inviteLink, revokeInvite } from '../../lib/invites'
-import type { ClientStatus } from '../../lib/types'
+import type { ClientLevel, ClientStatus } from '../../lib/types'
 import { useTrainer } from '../auth/AuthProvider'
 import { initials } from '../../lib/text'
-import { usePendingInvites, useTrainerClients } from './data'
+import { levelLabel, usePendingInvites, useTrainerClients } from './data'
 import { InviteForm } from './InviteForm'
 import { ShareInvite } from './ShareInvite'
 import { StatusPill } from './StatusPill'
@@ -33,7 +33,15 @@ export function ClientsPage() {
   const invites = usePendingInvites(user.uid)
   const [revokeError, setRevokeError] = useState<string | null>(null)
 
-  const visible = clients.data.filter((c) => c.status === filter)
+  const [search, setSearch] = useState('')
+  const [level, setLevel] = useState<ClientLevel | 'all'>('all')
+  const needle = normalizeText(search)
+  const visible = clients.data.filter(
+    (c) =>
+      c.status === filter &&
+      (level === 'all' || (c.level ?? '') === level) &&
+      (!needle || normalizeText(`${c.displayName} ${c.email}`).includes(needle)),
+  )
   const counts = Object.fromEntries(filters.map((f) => [f.value, clients.data.filter((c) => c.status === f.value).length]))
 
   function setInviting(open: boolean) {
@@ -100,6 +108,34 @@ export function ClientsPage() {
       )}
 
       <section className="flex flex-col gap-4" aria-label="Lista de clientes">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="relative flex-1">
+            <span className="sr-only">Buscar cliente</span>
+            <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-faint" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nombre o email"
+              className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-4 text-base placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="sm:w-48">
+            <span className="sr-only">Filtrar por nivel</span>
+            <select
+              value={level}
+              onChange={(e) => setLevel(e.target.value as ClientLevel | 'all')}
+              className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+            >
+              <option value="all">Todos los niveles</option>
+              {(Object.keys(levelLabel) as ClientLevel[]).filter(Boolean).map((k) => (
+                <option key={k} value={k}>
+                  {levelLabel[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div role="tablist" className="flex gap-2 overflow-x-auto">
           {filters.map((f) => (
             <button
@@ -121,7 +157,9 @@ export function ClientsPage() {
         ) : clients.error ? (
           <Notice tone="error">No se han podido cargar los clientes. Comprueba tu conexión y recarga la página.</Notice>
         ) : visible.length === 0 ? (
-          filter === 'active' ? (
+          needle || level !== 'all' ? (
+            <p className="py-6 text-sm text-faint">Ningún cliente coincide con la búsqueda.</p>
+          ) : filter === 'active' ? (
             <EmptyState
               title="Todavía no tienes clientes activos"
               action={!inviting && <Button onClick={() => setInviting(true)}>Invitar a tu primer cliente</Button>}
@@ -141,7 +179,9 @@ export function ClientsPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.displayName}</span>
-                    <span className="block truncate text-sm text-faint">Desde {formatDate(c.startDate)}</span>
+                    <span className="block truncate text-sm text-faint">
+                      {[c.level ? levelLabel[c.level] : null, `Desde ${formatDate(c.startDate)}`].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
                   <StatusPill status={c.status} />
                 </Link>
@@ -152,4 +192,9 @@ export function ClientsPage() {
       </section>
     </div>
   )
+}
+
+/** Minúsculas y sin tildes, para que «garcia» encuentre «García». */
+function normalizeText(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 }

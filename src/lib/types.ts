@@ -31,6 +31,15 @@ export interface InviteDoc {
 
 export type ClientStatus = 'active' | 'disabled' | 'archived'
 
+export type ClientLevel = '' | 'beginner' | 'intermediate' | 'advanced' | 'competitive'
+
+/** clientPrivate/{uid del cliente}: notas que solo ve el entrenador. */
+export interface ClientPrivateDoc {
+  trainerId: string
+  notes: string
+  updatedAt: Timestamp
+}
+
 /** clients/{uid del cliente} */
 export interface ClientDoc {
   trainerId: string
@@ -45,6 +54,14 @@ export interface ClientDoc {
   sex?: Sex | ''
   /** AAAA-MM-DD */
   birthDate?: string
+  phone?: string
+  level?: ClientLevel
+  /** Días y horas en que puede entrenar. */
+  availability?: string
+  /** Deportes que practica o ha practicado. */
+  sportsHistory?: string
+  /** Lesiones y antecedentes relevantes (dato de salud: solo lo imprescindible). */
+  injuries?: string
   createdAt: Timestamp
   updatedAt: Timestamp
 }

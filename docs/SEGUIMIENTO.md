@@ -92,3 +92,13 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - E2E con emuladores: Google (credencial de prueba del emulador), vincular con código en minúsculas, consentimiento obligatorio,
   volver a entrar con Google, email que no coincide. La ventana real de Google no se puede abrir en este entorno: hay que probarla en el móvil.
 - **Para activarlo en producción:** Firebase > Authentication > Método de acceso > Google > Habilitar.
+
+## 29/11/2026 · Evolución, paso 3: ficha del cliente ampliada, búsqueda y filtros
+
+- Ficha agrupada en Datos personales (nombre, teléfono, sexo, nacimiento con **edad automática**), Entrenamiento
+  (nivel, objetivos, disponibilidad, material, historial deportivo) y Salud (lesiones y antecedentes, con aviso de minimizar datos).
+- Cabecera con edad, nivel y fecha de incorporación. Tarjeta «Peso y altura» con la última medición (sin duplicar datos).
+- **Observaciones privadas** en una colección aparte `clientPrivate/{clientId}` que el cliente no puede leer. Se incluyen en «Exportar todo».
+- Lista de clientes: **búsqueda** por nombre o email (sin importar tildes) y **filtro por nivel**, además del estado.
+- Reglas: campos nuevos validados (teléfono solo con dígitos y signos, nivel de una lista, longitudes máximas). 42 pruebas OK (2 nuevas).
+- E2E: rellenar y guardar la ficha, notas privadas persistentes, búsqueda «nunez» encuentra «Núñez», filtro por nivel. Sin errores.

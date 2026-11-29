@@ -1,7 +1,7 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from 'firebase/firestore'
+import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { db } from '../../lib/firebase'
-import type { ClientDoc, ClientStatus, InviteDoc, WithId } from '../../lib/types'
+import type { ClientDoc, ClientLevel, ClientPrivateDoc, ClientStatus, InviteDoc, WithId } from '../../lib/types'
 
 type Loadable<T> = { data: T; loading: boolean; error: boolean }
 
@@ -67,6 +67,56 @@ export interface ClientEdit {
   timezone: string
   sex: '' | 'male' | 'female'
   birthDate: string
+  phone: string
+  level: ClientLevel
+  availability: string
+  sportsHistory: string
+  injuries: string
+}
+
+export function clientToEdit(c: ClientDoc): ClientEdit {
+  return {
+    displayName: c.displayName,
+    goals: c.goals,
+    equipment: c.equipment,
+    timezone: c.timezone,
+    sex: c.sex ?? '',
+    birthDate: c.birthDate ?? '',
+    phone: c.phone ?? '',
+    level: c.level ?? '',
+    availability: c.availability ?? '',
+    sportsHistory: c.sportsHistory ?? '',
+    injuries: c.injuries ?? '',
+  }
+}
+
+export const levelLabel: Record<ClientLevel, string> = {
+  '': 'Sin indicar',
+  beginner: 'Principiante',
+  intermediate: 'Intermedio',
+  advanced: 'Avanzado',
+  competitive: 'Competición',
+}
+
+/** Notas privadas del entrenador sobre un cliente (el cliente no puede leerlas). */
+export function useClientPrivate(clientId: string): Loadable<WithId<ClientPrivateDoc> | null> {
+  const [state, setState] = useState<Loadable<WithId<ClientPrivateDoc> | null>>({ data: null, loading: true, error: false })
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, 'clientPrivate', clientId),
+        (snap) =>
+          setState({ data: snap.exists() ? { id: snap.id, ...(snap.data() as ClientPrivateDoc) } : null, loading: false, error: false }),
+        // Si aún no existe el documento, las reglas pueden negar la lectura: se trata como vacío.
+        () => setState({ data: null, loading: false, error: false }),
+      ),
+    [clientId],
+  )
+  return state
+}
+
+export function saveClientPrivate(clientId: string, trainerId: string, notes: string) {
+  return setDoc(doc(db, 'clientPrivate', clientId), { trainerId, notes: notes.trim(), updatedAt: serverTimestamp() })
 }
 
 export function saveClient(clientId: string, edit: ClientEdit) {
@@ -77,6 +127,11 @@ export function saveClient(clientId: string, edit: ClientEdit) {
     timezone: edit.timezone,
     sex: edit.sex,
     birthDate: edit.birthDate,
+    phone: edit.phone.trim(),
+    level: edit.level,
+    availability: edit.availability.trim(),
+    sportsHistory: edit.sportsHistory.trim(),
+    injuries: edit.injuries.trim(),
     updatedAt: serverTimestamp(),
   })
 }

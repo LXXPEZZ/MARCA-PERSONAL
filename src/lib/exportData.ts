@@ -35,13 +35,18 @@ export async function exportTrainerData(db: Firestore, trainerId: string): Promi
     collect(db, 'jumpTests', 'trainerId', trainerId),
     collect(db, 'velocityTests', 'trainerId', trainerId),
   ])
+  // Las notas privadas no se pueden listar (por seguridad): se piden una a una por cliente.
+  const privateSnaps = await Promise.all(clients.map((c) => getDoc(doc(db, 'clientPrivate', c.id)).catch(() => null)))
+  const clientPrivate = privateSnaps
+    .filter((snap) => snap?.exists())
+    .map((snap) => ({ id: snap!.id, ...(toPlain(snap!.data()) as Record<string, unknown>) }))
   return {
     app: 'ALM Performance',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
     scope: 'trainer',
     ownerId: trainerId,
-    collections: { clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
+    collections: { clients, clientPrivate, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
   }
 }
 

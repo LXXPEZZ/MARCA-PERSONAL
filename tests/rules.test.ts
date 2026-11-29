@@ -289,6 +289,30 @@ describe('fichas de cliente', () => {
     await assertFails(updateDoc(doc(lauraDb, 'clients', 'laura'), { goals: 'Ser campeona', updatedAt: serverTimestamp() }))
     await assertSucceeds(updateDoc(doc(lauraDb, 'clients', 'laura'), { timezone: 'Atlantic/Canary', updatedAt: serverTimestamp() }))
   })
+
+  it('el entrenador completa la ficha ampliada con datos válidos', async () => {
+    await registerLaura()
+    const ref = doc(db(TRAINER), 'clients', 'laura')
+    const ok = { phone: '+34 600 11 22 33', level: 'intermediate', availability: 'L-X-V tarde', sportsHistory: 'Fútbol', injuries: 'Esguince tobillo 2024' }
+    await assertSucceeds(updateDoc(ref, { ...ok, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { level: 'experto', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { phone: '<script>', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { injuries: 'x'.repeat(2001), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db('laura', 'laura@test.com'), 'clients', 'laura'), { injuries: '', updatedAt: serverTimestamp() }))
+  })
+
+  it('las observaciones privadas solo las ve y escribe su entrenador', async () => {
+    await registerLaura()
+    const notes = { trainerId: TRAINER, notes: 'Le motiva competir', updatedAt: serverTimestamp() }
+    await assertSucceeds(getDoc(doc(db(TRAINER), 'clientPrivate', 'laura')))
+    await assertSucceeds(setDoc(doc(db(TRAINER), 'clientPrivate', 'laura'), notes))
+    await assertSucceeds(getDoc(doc(db(TRAINER), 'clientPrivate', 'laura')))
+    await assertFails(getDoc(doc(db('laura', 'laura@test.com'), 'clientPrivate', 'laura')))
+    await assertFails(setDoc(doc(db('laura', 'laura@test.com'), 'clientPrivate', 'laura'), { ...notes, trainerId: 'laura' }))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'clientPrivate', 'laura')))
+    await assertFails(setDoc(doc(db(OTHER_TRAINER), 'clientPrivate', 'laura'), { ...notes, trainerId: OTHER_TRAINER }))
+    await assertFails(getDocs(collection(db(TRAINER), 'clientPrivate')))
+  })
 })
 
 describe('ejercicios de cada cliente', () => {
