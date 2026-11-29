@@ -17,7 +17,7 @@
 - Panel del entrenador (resumen), lista de clientes con filtros, ficha editable,
   desactivar, reactivar y archivar acceso (nunca se borra el historial).
 - Inicio y perfil del cliente; pantalla de «acceso en pausa» si está desactivado.
-- Reglas de seguridad de Firestore con 30 pruebas automáticas en el emulador.
+- Reglas de seguridad de Firestore con 33 pruebas automáticas en el emulador.
 - Recorrido completo probado en navegador: invitar, registrarse, editar ficha, desactivar y reactivar.
 - Ejercicios de cada cliente (decisión de Aaron, 29/11: sin biblioteca aparte). Desde la ficha del cliente
   el entrenador añade los ejercicios que quiera (series, repeticiones, descanso, notas y enlace de vídeo de
@@ -39,7 +39,10 @@
   + Siri, masa grasa y magra, IMC, cintura/altura, cintura/cadera, diferencias con la medición anterior y avisos
   (faltan datos, edad fuera del rango de la fórmula). Sexo y fecha de nacimiento en la ficha. El cliente la ve
   en su perfil. Incluida en «Exportar todo».
-- Pendiente: altura de salto (tiempo de vuelo, h = g·t²/8) y velocidad de la carga con la cámara.
+- ~~Altura de salto~~ (hecho): vídeo analizado en el móvil (no se sube), avance fotograma a fotograma, detección
+  de fps, corrección de cámara lenta, h = g·t²/8 con margen de error según fps. Lo pueden medir entrenador y cliente.
+  Probado con un vídeo sintético de 30 fotogramas de vuelo a 60 fps → 500 ms → 30,7 cm.
+- Pendiente: velocidad de la carga con la cámara. Comprobar el salto con un vídeo real de móvil.
 
 ### Pendiente de revisar antes de tener clientes reales
 - Textos legales y consentimiento (RGPD), especialmente para datos de salud.

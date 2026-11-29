@@ -268,6 +268,48 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.clientId == uid() && resource.data.status == 'in_progress';
     }
 
+    // ---------- Pruebas de salto ----------
+    // jumpTests/{id}: altura de salto medida con vídeo en el móvil (el vídeo no se sube).
+    // La registra el entrenador o el propio cliente. Ambos la leen; solo el entrenador la borra.
+    // La altura debe corresponder al tiempo de vuelo (h = g·t²/8), así no se puede escribir una altura inventada
+    // sin un tiempo coherente.
+
+    function validJump(data) {
+      return data.keys().hasOnly(['trainerId', 'clientId', 'createdBy', 'date', 'type', 'flightTimeMs', 'heightCm', 'captureFps', 'notes', 'createdAt'])
+        && data.keys().hasAll(['trainerId', 'clientId', 'createdBy', 'date', 'type', 'flightTimeMs', 'heightCm', 'captureFps', 'notes', 'createdAt'])
+        && data.createdBy == uid()
+        && isDateStr(data.date, false)
+        && data.type in ['cmj', 'sj', 'abalakov', 'drop']
+        && (data.flightTimeMs is int || data.flightTimeMs is float)
+        && data.flightTimeMs >= 100 && data.flightTimeMs <= 1200
+        && (data.heightCm is int || data.heightCm is float)
+        && math.abs(data.heightCm - data.flightTimeMs * data.flightTimeMs * 0.000122625) < 0.05
+        && (data.captureFps is int || data.captureFps is float)
+        && data.captureFps >= 20 && data.captureFps <= 1000
+        && isStr(data.notes, 0, 500)
+        && data.createdAt == request.time;
+    }
+
+    match /jumpTests/{jumpId} {
+      allow get, list: if signedIn()
+        && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow create: if validJump(request.resource.data)
+        && (
+          // El entrenador, para un cliente suyo.
+          (request.resource.data.trainerId == uid() && ownsClient(request.resource.data.clientId))
+          ||
+          // El cliente, para sí mismo y con su entrenador.
+          (request.resource.data.clientId == uid()
+            && exists(docPath('clients', uid()))
+            && myClientDoc().status == 'active'
+            && request.resource.data.trainerId == myClientDoc().trainerId)
+        );
+
+      allow update: if false;
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
     // ---------- Fichas de cliente ----------
     // clients/{uid del cliente}: ficha que gestiona el entrenador.
 

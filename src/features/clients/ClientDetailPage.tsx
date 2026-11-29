@@ -13,6 +13,7 @@ import { useTrainer } from '../auth/AuthProvider'
 import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
 import { SessionsPanel } from '../workout/SessionsPanel'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
+import { JumpSection } from '../jump/JumpSection'
 import { saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
 import { StatusPill } from './StatusPill'
 
@@ -220,6 +221,7 @@ export function ClientDetailPage() {
 
       <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
       <MeasurementsPanel client={client} trainerId={user.uid} />
+      <JumpSection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" clientName={client.displayName.split(' ')[0]} />
       <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
     </div>
   )

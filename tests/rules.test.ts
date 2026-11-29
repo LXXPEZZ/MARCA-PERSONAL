@@ -25,6 +25,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise, swapOrder, updateClientExercise } from '../src/lib/exercises'
 import { ageAt, computeResults, densityJP3, densityJP7, siri } from '../src/lib/bodycomp'
 import { EMPTY_SKINFOLDS, addMeasurement, removeMeasurement, updateMeasurement } from '../src/lib/measurements'
+import { estimateFps, jumpErrorCm, jumpHeightCm, realFlightMs } from '../src/lib/jump'
+import { addJumpTest } from '../src/lib/jumpTests'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
@@ -528,6 +530,56 @@ describe('mediciones corporales', () => {
     expect(computeResults({ weightKg: 70, heightCm: null, waistCm: null, hipCm: null, skinfolds: folds }, 'male', 70).warnings.join()).toMatch(/18 a 61/)
     expect(ageAt('1995-12-01', '2026-11-29')).toBe(30)
     expect(ageAt('1995-11-29', '2026-11-29')).toBe(31)
+  })
+})
+
+describe('pruebas de salto', () => {
+  async function registerLaura() {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code)
+    await register('laura', 'laura@test.com', code, invite)
+  }
+  const jump = { date: '2026-11-29', type: 'cmj' as const, flightTimeMs: 500, captureFps: 240, notes: '' }
+
+  it('calcula la altura por tiempo de vuelo', () => {
+    expect(jumpHeightCm(500)).toBeCloseTo(30.66, 2)
+    expect(jumpErrorCm(500, 240)).toBeCloseTo(0.51, 2)
+    expect(jumpErrorCm(500, 30)).toBeCloseTo(4.09, 2)
+    // Vídeo a cámara lenta: 4 s en el vídeo a 30 fps grabado a 240 fps = 0,5 s reales
+    expect(realFlightMs(1, 5, 30, 240)).toBeCloseTo(500, 6)
+    expect(realFlightMs(1, 1.5, 60, 60)).toBeCloseTo(500, 6)
+    expect(estimateFps(Array.from({ length: 30 }, (_, i) => i / 59.94))).toBe(60)
+    expect(estimateFps([0, 0.1])).toBeNull()
+  })
+
+  it('entrenador y cliente registran saltos; ambos los leen; solo el entrenador borra', async () => {
+    await registerLaura()
+    const t = await addJumpTest(db(TRAINER), { ...jump, trainerId: TRAINER, clientId: 'laura', createdBy: TRAINER })
+    const lauraDb = db('laura', 'laura@test.com')
+    const c = await addJumpTest(lauraDb, { ...jump, flightTimeMs: 480, trainerId: TRAINER, clientId: 'laura', createdBy: 'laura' })
+    const seen = await assertSucceeds(getDocs(query(collection(db(TRAINER), 'jumpTests'), where('clientId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    expect(seen.size).toBe(2)
+    await assertSucceeds(getDocs(query(collection(lauraDb, 'jumpTests'), where('clientId', '==', 'laura'))))
+    await assertFails(deleteDoc(doc(lauraDb, 'jumpTests', c.id)))
+    await assertFails(updateDoc(doc(db(TRAINER), 'jumpTests', t.id), { notes: 'x' }))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'jumpTests', t.id)))
+    await assertSucceeds(deleteDoc(doc(db(TRAINER), 'jumpTests', c.id)))
+  })
+
+  it('no se puede inventar la altura ni registrar saltos de otros', async () => {
+    await registerLaura()
+    const lauraDb = db('laura', 'laura@test.com')
+    const raw = (o: Record<string, unknown>) => ({
+      trainerId: TRAINER, clientId: 'laura', createdBy: 'laura', ...jump, heightCm: jumpHeightCm(500), createdAt: serverTimestamp(), ...o,
+    })
+    const ref = () => doc(collection(lauraDb, 'jumpTests'))
+    await assertFails(setDoc(ref(), raw({ heightCm: 60 })))
+    await assertFails(setDoc(ref(), raw({ flightTimeMs: 2000, heightCm: jumpHeightCm(2000) })))
+    await assertFails(setDoc(ref(), raw({ trainerId: OTHER_TRAINER })))
+    await assertFails(setDoc(ref(), raw({ createdBy: TRAINER })))
+    await assertFails(setDoc(ref(), raw({ type: 'saltito' })))
+    await assertFails(setDoc(doc(collection(db(OTHER_TRAINER), 'jumpTests')), raw({ trainerId: OTHER_TRAINER, createdBy: OTHER_TRAINER })))
+    await assertSucceeds(setDoc(ref(), raw({})))
   })
 })
 
