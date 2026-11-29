@@ -17,11 +17,14 @@
 - Panel del entrenador (resumen), lista de clientes con filtros, ficha editable,
   desactivar, reactivar y archivar acceso (nunca se borra el historial).
 - Inicio y perfil del cliente; pantalla de «acceso en pausa» si está desactivado.
-- Reglas de seguridad de Firestore con 15 pruebas automáticas en el emulador.
+- Reglas de seguridad de Firestore con 20 pruebas automáticas en el emulador.
 - Recorrido completo probado en navegador: invitar, registrarse, editar ficha, desactivar y reactivar.
+- Ejercicios de cada cliente (decisión de Aaron, 29/11: sin biblioteca aparte). Desde la ficha del cliente
+  el entrenador añade los ejercicios que quiera (series, repeticiones, descanso, notas y enlace de vídeo de
+  YouTube o Vimeo), los ordena, edita y quita. El cliente los ve en «Hoy» con el vídeo desplegable.
 
 ### Siguiente entrega (Fase 1)
-1. Biblioteca de ejercicios.
+1. ~~Ejercicios por cliente con vídeo~~ (hecho).
 2. Constructor básico de rutinas y plantillas.
 3. Asignación de entrenamientos con copia congelada.
 4. Modo entrenamiento del cliente con registro sin conexión.

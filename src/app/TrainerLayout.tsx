@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../components/ui/Icon'
 import { Logo } from '../components/ui/Logo'
 import { logout, useTrainer } from '../features/auth/AuthProvider'
 
-// Solo aparecen las secciones que ya funcionan. Rutinas, Ejercicios y Revisión se añadirán en las siguientes entregas.
+// Solo aparecen las secciones que ya funcionan. Los ejercicios se añaden desde la ficha de cada cliente.
 const nav: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/entrenador', label: 'Panel', icon: 'home', end: true },
   { to: '/entrenador/clientes', label: 'Clientes', icon: 'users' },

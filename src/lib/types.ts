@@ -42,3 +42,21 @@ export interface ClientDoc {
 }
 
 export type WithId<T> = T & { id: string }
+
+/** clientExercises/{id}: ejercicio que el entrenador añade a un cliente concreto. */
+export interface ClientExerciseDoc {
+  trainerId: string
+  clientId: string
+  name: string
+  /** Texto libre para que el entrenador lo escriba a su manera: "4", "8-10", "90 s". */
+  sets: string
+  reps: string
+  rest: string
+  notes: string
+  /** Enlace de YouTube o Vimeo. Vacío si no hay vídeo. */
+  videoUrl: string
+  /** Posición en la lista (menor = antes). */
+  order: number
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}

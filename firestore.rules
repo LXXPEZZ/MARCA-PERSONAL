@@ -120,6 +120,49 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Ejercicios de cada cliente ----------
+    // clientExercises/{id}: el entrenador añade a cada cliente los ejercicios que quiera, con su vídeo.
+    // El cliente solo puede leer los suyos. Solo su entrenador los crea, edita y quita.
+
+    function ownsClient(clientId) {
+      return isTrainer()
+        && exists(docPath('clients', clientId))
+        && get(docPath('clients', clientId)).data.trainerId == uid();
+    }
+
+    function validClientExercise(data) {
+      return data.keys().hasOnly(['trainerId', 'clientId', 'name', 'sets', 'reps', 'rest', 'notes', 'videoUrl', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'clientId', 'name', 'sets', 'reps', 'rest', 'notes', 'videoUrl', 'order', 'createdAt', 'updatedAt'])
+        && data.trainerId == uid()
+        && isStr(data.name, 1, 80)
+        && isStr(data.sets, 0, 20)
+        && isStr(data.reps, 0, 20)
+        && isStr(data.rest, 0, 20)
+        && isStr(data.notes, 0, 1000)
+        && isStr(data.videoUrl, 0, 300)
+        && (data.videoUrl == ''
+          || data.videoUrl.matches('^https://(www\\.|m\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com|player\\.vimeo\\.com)/[^\\s]+$'))
+        && data.order is int
+        && data.updatedAt == request.time;
+    }
+
+    match /clientExercises/{exerciseId} {
+      allow get, list: if signedIn()
+        && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow create: if validClientExercise(request.resource.data)
+        && ownsClient(request.resource.data.clientId)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isTrainer()
+        && resource.data.trainerId == uid()
+        && validClientExercise(request.resource.data)
+        && request.resource.data.clientId == resource.data.clientId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
     // ---------- Fichas de cliente ----------
     // clients/{uid del cliente}: ficha que gestiona el entrenador.
 
