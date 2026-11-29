@@ -23,6 +23,8 @@ import {
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise, swapOrder, updateClientExercise } from '../src/lib/exercises'
+import { ageAt, computeResults, densityJP3, densityJP7, siri } from '../src/lib/bodycomp'
+import { EMPTY_SKINFOLDS, addMeasurement, removeMeasurement, updateMeasurement } from '../src/lib/measurements'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
@@ -433,6 +435,99 @@ describe('exportar todo', () => {
     expect(clientFile.collections.users).toHaveLength(1)
     expect(clientFile.collections.clientExercises).toHaveLength(1)
     await expect(exportClientData(db('pablo', 'pablo@test.com'), 'laura')).rejects.toThrow()
+  })
+})
+
+describe('mediciones corporales', () => {
+  const base = {
+    date: '2026-11-29',
+    weightKg: 72.5,
+    heightCm: 175,
+    waistCm: 80,
+    hipCm: 95,
+    chestCm: null,
+    armCm: null,
+    thighCm: null,
+    skinfolds: { ...EMPTY_SKINFOLDS, chest: 10, abdomen: 20, thigh: 15 },
+    notes: '',
+  }
+
+  async function registerLaura() {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code)
+    await register('laura', 'laura@test.com', code, invite)
+  }
+
+  function raw(overrides: Record<string, unknown> = {}) {
+    return { trainerId: TRAINER, clientId: 'laura', ...base, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...overrides }
+  }
+
+  it('el entrenador registra, corrige y borra; el cliente solo lee las suyas', async () => {
+    await registerLaura()
+    const trainerDb = db(TRAINER)
+    const ref = await addMeasurement(trainerDb, TRAINER, 'laura', base)
+    await assertSucceeds(updateMeasurement(trainerDb, ref.id, { ...base, weightKg: 72 }))
+    const lauraDb = db('laura', 'laura@test.com')
+    const mine = await assertSucceeds(getDocs(query(collection(lauraDb, 'bodyMeasurements'), where('clientId', '==', 'laura'))))
+    expect(mine.docs[0].data().weightKg).toBe(72)
+    await assertFails(updateDoc(doc(lauraDb, 'bodyMeasurements', ref.id), { weightKg: 60, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(lauraDb, 'bodyMeasurements', ref.id)))
+    await assertFails(setDoc(doc(collection(lauraDb, 'bodyMeasurements')), raw({ trainerId: 'laura' })))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'bodyMeasurements', ref.id)))
+    await assertFails(getDoc(doc(db('pablo', 'pablo@test.com'), 'bodyMeasurements', ref.id)))
+    await assertSucceeds(removeMeasurement(trainerDb, ref.id))
+  })
+
+  it('rechaza datos imposibles o mal formados', async () => {
+    await registerLaura()
+    const trainerDb = db(TRAINER)
+    const ref = () => doc(collection(trainerDb, 'bodyMeasurements'))
+    await assertFails(setDoc(ref(), raw({ weightKg: 5 })))
+    await assertFails(setDoc(ref(), raw({ heightCm: 400 })))
+    await assertFails(setDoc(ref(), raw({ weightKg: '72' })))
+    await assertFails(setDoc(ref(), raw({ date: '29/11/2026' })))
+    await assertFails(setDoc(ref(), raw({ skinfolds: { ...EMPTY_SKINFOLDS, chest: 200 } })))
+    await assertFails(setDoc(ref(), raw({ skinfolds: { chest: 10 } })))
+    await assertFails(setDoc(ref(), raw({ clientId: 'no-existe' })))
+    await assertFails(setDoc(doc(collection(db(OTHER_TRAINER), 'bodyMeasurements')), raw({ trainerId: OTHER_TRAINER })))
+    await assertSucceeds(setDoc(ref(), raw()))
+  })
+
+  it('el entrenador guarda sexo y fecha de nacimiento en la ficha, con valores válidos', async () => {
+    await registerLaura()
+    const trainerDb = db(TRAINER)
+    await assertSucceeds(updateDoc(doc(trainerDb, 'clients', 'laura'), { sex: 'female', birthDate: '1995-04-12', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(trainerDb, 'clients', 'laura'), { sex: 'otro', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(trainerDb, 'clients', 'laura'), { birthDate: '12/04/1995', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db('laura', 'laura@test.com'), 'clients', 'laura'), { sex: 'male', updatedAt: serverTimestamp() }))
+  })
+
+  it('calcula la composición corporal con las fórmulas publicadas', () => {
+    const folds = { ...EMPTY_SKINFOLDS, chest: 10, abdomen: 20, thigh: 15 }
+    // Jackson-Pollock 3 pliegues, hombre de 30 años, suma 45 mm → densidad 1,0677 → 13,6 % (Siri)
+    expect(densityJP3('male', 30, folds)).toBeCloseTo(1.0677, 4)
+    expect(siri(densityJP3('male', 30, folds)!)).toBeCloseTo(13.6, 1)
+    // Mujer: tríceps, suprailíaco y muslo
+    const f = { ...EMPTY_SKINFOLDS, triceps: 18, suprailiac: 14, thigh: 25 }
+    expect(siri(densityJP3('female', 28, f)!)).toBeCloseTo(23.0, 1)
+    // Con los 7 pliegues se usa JP7
+    const seven = { chest: 8, abdomen: 15, thigh: 12, triceps: 9, suprailiac: 11, subscapular: 12, midaxillary: 9 }
+    const r7 = computeResults({ weightKg: 80, heightCm: 180, waistCm: 82, hipCm: 98, skinfolds: seven }, 'male', 35)
+    expect(r7.method).toBe('JP7')
+    expect(r7.fatPercent).toBeCloseTo(siri(densityJP7('male', 35, seven)!), 6)
+    expect(r7.fatMassKg! + r7.leanMassKg!).toBeCloseTo(80, 6)
+    expect(r7.bmi).toBeCloseTo(24.69, 2)
+    expect(r7.waistHeight).toBeCloseTo(0.456, 3)
+    // Sin sexo o edad no se inventa el %
+    const noSex = computeResults({ weightKg: 80, heightCm: 180, waistCm: null, hipCm: null, skinfolds: folds }, null, null)
+    expect(noSex.fatPercent).toBeNull()
+    expect(noSex.warnings.length).toBe(1)
+    // Faltan pliegues para la fórmula
+    expect(computeResults({ weightKg: 80, heightCm: null, waistCm: null, hipCm: null, skinfolds: { ...EMPTY_SKINFOLDS, chest: 10 } }, 'male', 30).fatPercent).toBeNull()
+    // Fuera de la edad de la fórmula avisa
+    expect(computeResults({ weightKg: 70, heightCm: null, waistCm: null, hipCm: null, skinfolds: folds }, 'male', 70).warnings.join()).toMatch(/18 a 61/)
+    expect(ageAt('1995-12-01', '2026-11-29')).toBe(30)
+    expect(ageAt('1995-11-29', '2026-11-29')).toBe(31)
   })
 })
 

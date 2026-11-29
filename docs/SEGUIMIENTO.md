@@ -17,7 +17,7 @@
 - Panel del entrenador (resumen), lista de clientes con filtros, ficha editable,
   desactivar, reactivar y archivar acceso (nunca se borra el historial).
 - Inicio y perfil del cliente; pantalla de «acceso en pausa» si está desactivado.
-- Reglas de seguridad de Firestore con 26 pruebas automáticas en el emulador.
+- Reglas de seguridad de Firestore con 30 pruebas automáticas en el emulador.
 - Recorrido completo probado en navegador: invitar, registrarse, editar ficha, desactivar y reactivar.
 - Ejercicios de cada cliente (decisión de Aaron, 29/11: sin biblioteca aparte). Desde la ficha del cliente
   el entrenador añade los ejercicios que quiera (series, repeticiones, descanso, notas y enlace de vídeo de
@@ -34,9 +34,12 @@
 3. ~~Historial del cliente y resultados para el entrenador~~ (hecho, versión básica).
 6. ~~Botón «Exportar todo»~~ (hecho). Falta publicar en Firebase Hosting (necesita a Aaron) y probar en un móvil real.
 
-### Después de la Fase 1 (decidido por Aaron)
-- Medición: corporal (pliegues, Jackson-Pollock + Siri), altura de salto y velocidad de la carga con la cámara.
-  Lo empezado está en la rama `fase-1/medicion-corporal`.
+### Medición (Performance Lab)
+- ~~Medición corporal~~ (hecho): peso, perímetros y pliegues; % de grasa con Jackson-Pollock 3 o 7 pliegues
+  + Siri, masa grasa y magra, IMC, cintura/altura, cintura/cadera, diferencias con la medición anterior y avisos
+  (faltan datos, edad fuera del rango de la fórmula). Sexo y fecha de nacimiento en la ficha. El cliente la ve
+  en su perfil. Incluida en «Exportar todo».
+- Pendiente: altura de salto (tiempo de vuelo, h = g·t²/8) y velocidad de la carga con la cámara.
 
 ### Pendiente de revisar antes de tener clientes reales
 - Textos legales y consentimiento (RGPD), especialmente para datos de salud.
