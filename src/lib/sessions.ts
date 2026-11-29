@@ -1,0 +1,101 @@
+import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
+import type { ClientExerciseDoc, SessionDoc, SessionExercise, SetLog, WithId } from './types'
+
+export function emptySet(): SetLog {
+  return { weightKg: null, reps: null, rpe: null, notes: '', done: false }
+}
+
+/** Número de series planificadas ("4", "3-4" → 4). Si no se indicó, 3. */
+export function plannedSetCount(sets: string): number {
+  const nums = sets.match(/\d+/g)?.map(Number) ?? []
+  const n = nums.length ? Math.max(...nums) : 3
+  return Math.min(Math.max(n, 1), 10)
+}
+
+/** Descanso planificado en segundos ("90 s", "2 min", "1:30", "90") o null. */
+export function parseRestSeconds(rest: string): number | null {
+  const t = rest.trim().toLowerCase().replace(',', '.')
+  if (!t) return null
+  const mmss = /^(\d+):(\d{1,2})$/.exec(t)
+  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2])
+  const num = /(\d+(?:\.\d+)?)/.exec(t)
+  if (!num) return null
+  const v = Number(num[1])
+  const secs = /m/.test(t) && !/ms/.test(t) ? v * 60 : v
+  return secs > 0 && secs <= 900 ? Math.round(secs) : null
+}
+
+export function buildSessionExercises(exercises: WithId<ClientExerciseDoc>[]): SessionExercise[] {
+  return exercises.map((e) => ({
+    exerciseId: e.id,
+    name: e.name,
+    videoUrl: e.videoUrl,
+    planned: { sets: e.sets, reps: e.reps, rest: e.rest, notes: e.notes },
+    notes: '',
+    sets: Array.from({ length: plannedSetCount(e.sets) }, emptySet),
+  }))
+}
+
+/**
+ * Crea la sesión y devuelve su id al momento, sin esperar al servidor:
+ * así se puede empezar a entrenar aunque no haya conexión (se sube al volver).
+ */
+export function startSession(
+  db: Firestore,
+  params: { clientId: string; trainerId: string; exercises: WithId<ClientExerciseDoc>[] },
+  onError: (err: unknown) => void,
+): string {
+  const ref = doc(collection(db, 'sessions'))
+  setDoc(ref, {
+    trainerId: params.trainerId,
+    clientId: params.clientId,
+    status: 'in_progress',
+    exercises: buildSessionExercises(params.exercises),
+    notes: '',
+    startedAt: serverTimestamp(),
+    finishedAt: null,
+    updatedAt: serverTimestamp(),
+  }).catch(onError)
+  return ref.id
+}
+
+/** Guarda el progreso. No se espera al servidor: sin conexión se queda en el móvil y se sube después. */
+export function saveSessionProgress(
+  db: Firestore,
+  id: string,
+  data: Pick<SessionDoc, 'exercises' | 'notes'>,
+  onError: (err: unknown) => void,
+) {
+  updateDoc(doc(db, 'sessions', id), { exercises: data.exercises, notes: data.notes, updatedAt: serverTimestamp() }).catch(onError)
+}
+
+export function finishSession(db: Firestore, id: string, data: Pick<SessionDoc, 'exercises' | 'notes'>, onError: (err: unknown) => void) {
+  updateDoc(doc(db, 'sessions', id), {
+    exercises: data.exercises,
+    notes: data.notes,
+    status: 'completed',
+    finishedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }).catch(onError)
+}
+
+export function discardSession(db: Firestore, id: string, onError: (err: unknown) => void) {
+  deleteDoc(doc(db, 'sessions', id)).catch(onError)
+}
+
+/** Resumen de una sesión: series hechas y volumen (kg × reps de las series hechas). */
+export function sessionSummary(s: Pick<SessionDoc, 'exercises'>) {
+  let doneSets = 0
+  let totalSets = 0
+  let volume = 0
+  for (const e of s.exercises) {
+    for (const set of e.sets) {
+      totalSets++
+      if (set.done) {
+        doneSets++
+        if (set.weightKg && set.reps) volume += set.weightKg * set.reps
+      }
+    }
+  }
+  return { doneSets, totalSets, volume: Math.round(volume) }
+}

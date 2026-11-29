@@ -24,6 +24,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise, swapOrder, updateClientExercise } from '../src/lib/exercises'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
+import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 
 let env: RulesTestEnvironment
@@ -322,6 +323,91 @@ describe('ejercicios de cada cliente', () => {
     await assertFails(setDoc(ref(), exerciseData({ extra: 'campo' })))
     await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: '' })))
     await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: 'https://vimeo.com/123456789/abcdef1234' })))
+  })
+})
+
+describe('entrenamientos realizados', () => {
+  async function setup() {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code)
+    await register('laura', 'laura@test.com', code, invite)
+    const exId = await addClientExercise(db(TRAINER), TRAINER, 'laura', { ...EMPTY_EXERCISE, name: 'Sentadilla', sets: '3', reps: '8' }, 1)
+    const snap = await getDoc(doc(db(TRAINER), 'clientExercises', exId))
+    const exercises = buildSessionExercises([{ id: exId, ...(snap.data() as ClientExerciseDoc) }])
+    return { lauraDb: db('laura', 'laura@test.com'), exercises }
+  }
+
+  function sessionData(exercises: unknown[], overrides: Record<string, unknown> = {}) {
+    return {
+      trainerId: TRAINER,
+      clientId: 'laura',
+      status: 'in_progress',
+      exercises,
+      notes: '',
+      startedAt: serverTimestamp(),
+      finishedAt: null,
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    }
+  }
+
+  it('el cliente empieza, registra con observaciones y termina; luego no se puede cambiar', async () => {
+    const { lauraDb, exercises } = await setup()
+    const ref = doc(collection(lauraDb, 'sessions'))
+    await assertSucceeds(setDoc(ref, sessionData(exercises)))
+    const logged = exercises.map((e) => ({
+      ...e,
+      notes: 'Rodilla bien',
+      sets: e.sets.map((x) => ({ ...x, weightKg: 40, reps: 8, rpe: 8, done: true, notes: 'Última costó' })),
+    }))
+    await assertSucceeds(updateDoc(ref, { exercises: logged, notes: 'Dormí poco', updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, { status: 'completed', finishedAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { notes: 'cambio', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(ref))
+
+    const trainerView = await assertSucceeds(getDocs(query(collection(db(TRAINER), 'sessions'), where('clientId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    expect(trainerView.docs[0].data().exercises[0].sets[0].notes).toBe('Última costó')
+  })
+
+  it('el cliente no puede falsear entrenador, dueño, fechas ni crearla ya terminada', async () => {
+    const { lauraDb, exercises } = await setup()
+    const ref = () => doc(collection(lauraDb, 'sessions'))
+    await assertFails(setDoc(ref(), sessionData(exercises, { trainerId: OTHER_TRAINER })))
+    await assertFails(setDoc(ref(), sessionData(exercises, { clientId: 'pablo' })))
+    await assertFails(setDoc(ref(), sessionData(exercises, { status: 'completed' })))
+    await assertFails(setDoc(ref(), sessionData(exercises, { startedAt: Timestamp.fromMillis(Date.now() - 7 * DAY) })))
+    await assertFails(setDoc(ref(), sessionData([])))
+    const ok = ref()
+    await assertSucceeds(setDoc(ok, sessionData(exercises)))
+    await assertFails(updateDoc(ok, { trainerId: OTHER_TRAINER, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ok, { status: 'completed', finishedAt: Timestamp.fromMillis(Date.now() - DAY), updatedAt: serverTimestamp() }))
+  })
+
+  it('puede descartar una sesión sin terminar; el entrenador no puede editarla; otros no la ven', async () => {
+    const { lauraDb, exercises } = await setup()
+    const ref = doc(collection(lauraDb, 'sessions'))
+    await setDoc(ref, sessionData(exercises))
+    await assertFails(updateDoc(doc(db(TRAINER), 'sessions', ref.id), { notes: 'x', updatedAt: serverTimestamp() }))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'sessions', ref.id)))
+    await assertFails(getDoc(doc(db('pablo', 'pablo@test.com'), 'sessions', ref.id)))
+    await assertSucceeds(deleteDoc(ref))
+  })
+
+  it('un cliente desactivado no puede entrenar', async () => {
+    const { lauraDb, exercises } = await setup()
+    await updateDoc(doc(db(TRAINER), 'clients', 'laura'), { status: 'disabled', updatedAt: serverTimestamp() })
+    await assertFails(setDoc(doc(collection(lauraDb, 'sessions')), sessionData(exercises)))
+  })
+
+  it('interpreta series y descansos planificados', () => {
+    expect(plannedSetCount('4')).toBe(4)
+    expect(plannedSetCount('3-4')).toBe(4)
+    expect(plannedSetCount('')).toBe(3)
+    expect(parseRestSeconds('90 s')).toBe(90)
+    expect(parseRestSeconds('2 min')).toBe(120)
+    expect(parseRestSeconds('1:30')).toBe(90)
+    expect(parseRestSeconds('1,5 min')).toBe(90)
+    expect(parseRestSeconds('')).toBeNull()
   })
 })
 

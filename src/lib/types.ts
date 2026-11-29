@@ -60,3 +60,43 @@ export interface ClientExerciseDoc {
   createdAt: Timestamp
   updatedAt: Timestamp
 }
+
+/** Una serie registrada por el cliente. */
+export interface SetLog {
+  weightKg: number | null
+  reps: number | null
+  /** Esfuerzo percibido de 1 a 10 (opcional). */
+  rpe: number | null
+  /** Observación del cliente sobre esta serie. */
+  notes: string
+  done: boolean
+}
+
+/** Un ejercicio dentro de una sesión: copia de lo planificado + lo que hizo el cliente. */
+export interface SessionExercise {
+  exerciseId: string
+  name: string
+  videoUrl: string
+  planned: { sets: string; reps: string; rest: string; notes: string }
+  /** Observación del cliente sobre el ejercicio entero. */
+  notes: string
+  sets: SetLog[]
+}
+
+export type SessionStatus = 'in_progress' | 'completed'
+
+/**
+ * sessions/{id}: un entrenamiento realizado por el cliente.
+ * Guarda una copia de lo planificado al empezar, así el historial no cambia si luego se editan los ejercicios.
+ */
+export interface SessionDoc {
+  trainerId: string
+  clientId: string
+  status: SessionStatus
+  exercises: SessionExercise[]
+  /** Observaciones generales del cliente sobre la sesión. */
+  notes: string
+  startedAt: Timestamp
+  finishedAt: Timestamp | null
+  updatedAt: Timestamp
+}
