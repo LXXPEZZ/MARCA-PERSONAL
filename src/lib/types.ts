@@ -143,3 +143,23 @@ export interface JumpTestDoc {
   notes: string
   createdAt: Timestamp
 }
+
+/** velocityTests/{id}: velocidad de la barra medida con vídeo (el vídeo no se sube). */
+export interface VelocityTestDoc {
+  trainerId: string
+  clientId: string
+  createdBy: string
+  /** AAAA-MM-DD */
+  date: string
+  exercise: string
+  loadKg: number
+  /** m/s */
+  meanVelocity: number
+  /** m/s */
+  peakVelocity: number
+  /** Recorrido vertical en metros. */
+  rangeM: number
+  captureFps: number
+  notes: string
+  createdAt: Timestamp
+}

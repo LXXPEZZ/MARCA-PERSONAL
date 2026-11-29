@@ -26,7 +26,8 @@ import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise,
 import { ageAt, computeResults, densityJP3, densityJP7, siri } from '../src/lib/bodycomp'
 import { EMPTY_SKINFOLDS, addMeasurement, removeMeasurement, updateMeasurement } from '../src/lib/measurements'
 import { estimateFps, jumpErrorCm, jumpHeightCm, realFlightMs } from '../src/lib/jump'
-import { addJumpTest } from '../src/lib/jumpTests'
+import { addJumpTest, addVelocityTest } from '../src/lib/jumpTests'
+import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMeter } from '../src/lib/velocity'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
@@ -580,6 +581,66 @@ describe('pruebas de salto', () => {
     await assertFails(setDoc(ref(), raw({ type: 'saltito' })))
     await assertFails(setDoc(doc(collection(db(OTHER_TRAINER), 'jumpTests')), raw({ trainerId: OTHER_TRAINER, createdBy: OTHER_TRAINER })))
     await assertSucceeds(setDoc(ref(), raw({})))
+  })
+})
+
+describe('velocidad de la carga', () => {
+  it('calcula escala, velocidad media y pico', () => {
+    expect(pxPerMeter({ x: 0, y: 0 }, { x: 90, y: 0 }, 0.45)).toBeCloseTo(200, 6)
+    // Sube 100 px (0,5 m a 200 px/m) en 0,5 s a velocidad constante → 1 m/s
+    const pts = Array.from({ length: 31 }, (_, i) => ({ t: i / 60, y: 450 - (i * 100) / 30 }))
+    const r = computeVelocity(pts, 200)!
+    expect(r.rangeM).toBeCloseTo(0.5, 6)
+    expect(r.meanVelocity).toBeCloseTo(1, 6)
+    expect(r.peakVelocity).toBeCloseTo(1, 6)
+    expect(computeVelocity(pts.slice(0, 2), 200)).toBeNull()
+  })
+
+  it('perfil carga-velocidad y 1RM estimado', () => {
+    // v = 1,5 − 0,01·carga → a 0,3 m/s la carga es 120 kg
+    const loads = [40, 60, 80, 100]
+    const reg = linearRegression(loads, loads.map((l) => 1.5 - 0.01 * l))!
+    expect(reg.slope).toBeCloseTo(-0.01, 8)
+    expect(reg.r2).toBeCloseTo(1, 8)
+    expect(estimate1RM(reg, 0.3)).toBeCloseTo(120, 6)
+    expect(estimate1RM({ intercept: 1, slope: 0.01, r2: 1 }, 0.3)).toBeNull()
+    expect(linearRegression([50, 50], [1, 0.9])).toBeNull()
+  })
+
+  it('el seguimiento encuentra el disco desplazado', () => {
+    const w = 80, h = 80
+    const img = (cx: number, cy: number) => {
+      const d = new Array(w * h).fill(20)
+      for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) d[(cy + y) * w + cx + x] = x * x + y * y < 20 ? 250 : 120
+      return d
+    }
+    const a = img(40, 50)
+    const tpl: number[] = []
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) tpl.push(a[(50 - 8 + y) * w + 40 - 8 + x])
+    const found = matchTemplate({ data: img(43, 41), width: w, height: h }, { data: tpl, size: 16 }, { x: 40, y: 50 }, 12)
+    expect(found).toEqual({ x: 43, y: 41 })
+  })
+
+  it('permisos y rangos', async () => {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code)
+    await register('laura', 'laura@test.com', code, invite)
+    const lauraDb = db('laura', 'laura@test.com')
+    const base = { date: '2026-11-29', exercise: 'Sentadilla', loadKg: 80, meanVelocity: 0.62, peakVelocity: 0.9, rangeM: 0.55, captureFps: 60, notes: '' }
+    const mine = await addVelocityTest(lauraDb, { ...base, trainerId: TRAINER, clientId: 'laura', createdBy: 'laura' })
+    await addVelocityTest(db(TRAINER), { ...base, loadKg: 100, meanVelocity: 0.45, peakVelocity: 0.7, trainerId: TRAINER, clientId: 'laura', createdBy: TRAINER })
+    const seen = await assertSucceeds(getDocs(query(collection(db(TRAINER), 'velocityTests'), where('clientId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    expect(seen.size).toBe(2)
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'velocityTests', mine.id)))
+    await assertFails(deleteDoc(doc(lauraDb, 'velocityTests', mine.id)))
+    const raw = (o: Record<string, unknown>) => ({ trainerId: TRAINER, clientId: 'laura', createdBy: 'laura', ...base, createdAt: serverTimestamp(), ...o })
+    const ref = () => doc(collection(lauraDb, 'velocityTests'))
+    await assertFails(setDoc(ref(), raw({ meanVelocity: 9 })))
+    await assertFails(setDoc(ref(), raw({ peakVelocity: 0.3 })))
+    await assertFails(setDoc(ref(), raw({ loadKg: null })))
+    await assertFails(setDoc(ref(), raw({ trainerId: OTHER_TRAINER })))
+    await assertSucceeds(setDoc(ref(), raw({})))
+    await assertSucceeds(deleteDoc(doc(db(TRAINER), 'velocityTests', mine.id)))
   })
 })
 
