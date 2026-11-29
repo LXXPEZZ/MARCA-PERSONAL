@@ -42,3 +42,29 @@ export interface ClientDoc {
 }
 
 export type WithId<T> = T & { id: string }
+
+export type MuscleGroup =
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'arms'
+  | 'quads'
+  | 'posterior'
+  | 'core'
+  | 'fullbody'
+  | 'cardio'
+  | 'mobility'
+
+/** exercises/{id}: biblioteca de ejercicios del entrenador. */
+export interface ExerciseDoc {
+  trainerId: string
+  name: string
+  muscleGroup: MuscleGroup
+  equipment: string
+  instructions: string
+  /** Enlace de YouTube o Vimeo (oculto/no listado). Vacío si no hay vídeo. */
+  videoUrl: string
+  archived: boolean
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}

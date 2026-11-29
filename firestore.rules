@@ -120,6 +120,41 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Biblioteca de ejercicios ----------
+    // exercises/{id}: solo el entrenador que los crea puede verlos y editarlos.
+    // Los clientes no leen la biblioteca: reciben una copia del ejercicio dentro de su entrenamiento asignado.
+    // No se borran (se archivan), para que los entrenamientos antiguos sigan teniendo sentido.
+
+    function validExercise(data) {
+      return data.keys().hasOnly(['trainerId', 'name', 'muscleGroup', 'equipment', 'instructions', 'videoUrl', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'name', 'muscleGroup', 'equipment', 'instructions', 'videoUrl', 'archived', 'createdAt', 'updatedAt'])
+        && data.trainerId == uid()
+        && isStr(data.name, 1, 80)
+        && data.muscleGroup in ['chest', 'back', 'shoulders', 'arms', 'quads', 'posterior', 'core', 'fullbody', 'cardio', 'mobility']
+        && isStr(data.equipment, 0, 80)
+        && isStr(data.instructions, 0, 2000)
+        && isStr(data.videoUrl, 0, 300)
+        && (data.videoUrl == ''
+          || data.videoUrl.matches('^https://(www\\.|m\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com|player\\.vimeo\\.com)/[^\\s]+$'))
+        && data.archived is bool
+        && data.updatedAt == request.time;
+    }
+
+    match /exercises/{exerciseId} {
+      allow get, list: if isTrainer() && resource.data.trainerId == uid();
+
+      allow create: if isTrainer()
+        && validExercise(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isTrainer()
+        && resource.data.trainerId == uid()
+        && validExercise(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
     // ---------- Fichas de cliente ----------
     // clients/{uid del cliente}: ficha que gestiona el entrenador.
 

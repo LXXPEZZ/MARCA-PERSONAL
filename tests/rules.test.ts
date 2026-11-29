@@ -10,6 +10,7 @@ import {
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -21,6 +22,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { addStarterExercises, createExercise, parseVideoUrl, setExerciseArchived } from '../src/lib/exercises'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
 import type { InviteDoc } from '../src/lib/types'
 
@@ -242,5 +244,81 @@ describe('fichas de cliente', () => {
     await assertFails(updateDoc(doc(lauraDb, 'clients', 'laura'), { status: 'active', updatedAt: serverTimestamp() }))
     await assertFails(updateDoc(doc(lauraDb, 'clients', 'laura'), { goals: 'Ser campeona', updatedAt: serverTimestamp() }))
     await assertSucceeds(updateDoc(doc(lauraDb, 'clients', 'laura'), { timezone: 'Atlantic/Canary', updatedAt: serverTimestamp() }))
+  })
+})
+
+describe('biblioteca de ejercicios', () => {
+  const input = {
+    name: 'Sentadilla',
+    muscleGroup: 'quads' as const,
+    equipment: 'Barra',
+    instructions: 'Baja controlando.',
+    videoUrl: 'https://youtu.be/abcdefghijk',
+  }
+
+  function exerciseData(overrides: Record<string, unknown> = {}) {
+    return {
+      trainerId: TRAINER,
+      ...input,
+      archived: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...overrides,
+    }
+  }
+
+  it('el entrenador crea, edita, archiva y lista sus ejercicios', async () => {
+    const trainerDb = db(TRAINER)
+    const id = await createExercise(trainerDb, TRAINER, input)
+    await assertSucceeds(updateDoc(doc(trainerDb, 'exercises', id), { name: 'Sentadilla trasera', updatedAt: serverTimestamp() }))
+    await assertSucceeds(setExerciseArchived(trainerDb, id, true))
+    const snap = await assertSucceeds(getDocs(query(collection(trainerDb, 'exercises'), where('trainerId', '==', TRAINER))))
+    expect(snap.size).toBe(1)
+    expect(snap.docs[0].data().archived).toBe(true)
+  })
+
+  it('añade los ejercicios básicos sin duplicar', async () => {
+    const trainerDb = db(TRAINER)
+    const added = await addStarterExercises(trainerDb, TRAINER, [])
+    expect(added).toBeGreaterThan(10)
+    const snap = await getDocs(query(collection(trainerDb, 'exercises'), where('trainerId', '==', TRAINER)))
+    const again = await addStarterExercises(trainerDb, TRAINER, snap.docs.map((d) => d.data().name as string))
+    expect(again).toBe(0)
+  })
+
+  it('rechaza datos inválidos', async () => {
+    const trainerDb = db(TRAINER)
+    const ref = () => doc(collection(trainerDb, 'exercises'))
+    await assertFails(setDoc(ref(), exerciseData({ name: '' })))
+    await assertFails(setDoc(ref(), exerciseData({ muscleGroup: 'orejas' })))
+    await assertFails(setDoc(ref(), exerciseData({ videoUrl: 'http://youtu.be/abcdefghijk' })))
+    await assertFails(setDoc(ref(), exerciseData({ videoUrl: 'https://ejemplo.com/video' })))
+    await assertFails(setDoc(ref(), exerciseData({ trainerId: OTHER_TRAINER })))
+    await assertFails(setDoc(ref(), exerciseData({ extra: 'campo' })))
+    await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: '' })))
+    await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: 'https://vimeo.com/123456789/abcdef1234' })))
+  })
+
+  it('otro entrenador o un cliente no pueden ver ni tocar los ejercicios, y nadie los borra', async () => {
+    const id = await createExercise(db(TRAINER), TRAINER, input)
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'exercises', id)))
+    await assertFails(updateDoc(doc(db(OTHER_TRAINER), 'exercises', id), { name: 'Mío', updatedAt: serverTimestamp() }))
+    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'exercises'), where('trainerId', '==', TRAINER))))
+    await assertFails(getDoc(doc(db('laura', 'laura@test.com'), 'exercises', id)))
+    await assertFails(setDoc(doc(collection(db('laura', 'laura@test.com'), 'exercises')), exerciseData({ trainerId: 'laura' })))
+    await assertFails(updateDoc(doc(db(TRAINER), 'exercises', id), { trainerId: OTHER_TRAINER, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(db(TRAINER), 'exercises', id)))
+  })
+})
+
+describe('enlaces de vídeo', () => {
+  it('reconoce YouTube y Vimeo y rechaza el resto', () => {
+    expect(parseVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')?.id).toBe('dQw4w9WgXcQ')
+    expect(parseVideoUrl('https://youtu.be/dQw4w9WgXcQ?t=10')?.id).toBe('dQw4w9WgXcQ')
+    expect(parseVideoUrl('https://youtube.com/shorts/dQw4w9WgXcQ')?.provider).toBe('youtube')
+    expect(parseVideoUrl('https://vimeo.com/123456789/abcdef1234')?.embedUrl).toBe('https://player.vimeo.com/video/123456789?h=abcdef1234')
+    expect(parseVideoUrl('http://youtu.be/dQw4w9WgXcQ')).toBeNull()
+    expect(parseVideoUrl('https://ejemplo.com/video')).toBeNull()
+    expect(parseVideoUrl('no es un enlace')).toBeNull()
   })
 })
