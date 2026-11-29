@@ -16,6 +16,8 @@ const paths = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   up: 'M18 15l-6-6-6 6',
   down: 'M6 9l6 6 6-6',
+  clipboard: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 12h6M9 16h4',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 } as const
 

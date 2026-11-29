@@ -307,6 +307,7 @@ export function WorkoutPage() {
           Hoy
         </Link>
         <h1 className="text-2xl font-extrabold tracking-tight">Entrenamiento</h1>
+        {session.data.title && <p className="font-medium">{session.data.title}</p>}
         <p className="text-sm text-muted">
           {summary.doneSets} de {summary.totalSets} series hechas
           {summary.volume > 0 && ` · ${summary.volume.toLocaleString('es-ES')} kg movidos`}

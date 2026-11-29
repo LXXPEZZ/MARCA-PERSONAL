@@ -141,6 +141,8 @@ export interface SessionDoc {
   exercises: SessionExercise[]
   /** Observaciones generales del cliente sobre la sesión. */
   notes: string
+  /** Qué entrenamiento era, si sale de una rutina: «Fuerza base · Semana 2 · Día A». */
+  title?: string
   startedAt: Timestamp
   finishedAt: Timestamp | null
   updatedAt: Timestamp

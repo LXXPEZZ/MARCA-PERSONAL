@@ -8,9 +8,13 @@ import { Spinner } from '../../components/ui/Spinner'
 import { greeting, todayLabel } from '../../lib/dates'
 import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
-import { sessionSummary, startSession } from '../../lib/sessions'
+import { dayToSessionExercises, type ProgramDay, type ProgramDoc } from '../../lib/programs'
+import { emptySet, plannedSetCount, sessionSummary, startSession } from '../../lib/sessions'
+import type { WithId } from '../../lib/types'
 import { useClient } from '../auth/AuthProvider'
 import { useClientExercises } from '../exercises/data'
+import { ClientProgramView } from '../programs/ClientProgramView'
+import { useMyPrograms } from '../programs/data'
 import { ExerciseItem } from '../exercises/ExerciseItem'
 import { useSessions } from '../workout/data'
 import { SessionCard } from '../workout/SessionCard'
@@ -22,6 +26,7 @@ export function ClientHome() {
   const justFinished = (location.state as { finished?: boolean } | null)?.finished
   const exercises = useClientExercises(user.uid)
   const sessions = useSessions(user.uid)
+  const programs = useMyPrograms(user.uid)
   const [error, setError] = useState<string | null>(null)
   const firstName = profile.displayName.split(' ')[0]
   const current = sessions.data.find((s) => s.status === 'in_progress')
@@ -36,6 +41,24 @@ export function ClientHome() {
     navigate(`/cliente/entrenar/${id}`)
   }
 
+  function onStartDay(program: WithId<ProgramDoc>, weekIndex: number, day: ProgramDay) {
+    if (!client) return
+    setError(null)
+    const id = startSession(
+      db,
+      {
+        clientId: user.uid,
+        trainerId: client.trainerId,
+        exercises: dayToSessionExercises(day, plannedSetCount, emptySet),
+        title: [program.name, program.weeks.length > 1 ? program.weeks[weekIndex].name : '', day.name].filter(Boolean).join(' · '),
+      },
+      (err) => setError(errorMessage(err)),
+    )
+    navigate(`/cliente/entrenar/${id}`)
+  }
+
+  const hasProgram = programs.data.length > 0
+
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -48,49 +71,63 @@ export function ClientHome() {
       {justFinished && <Notice tone="success">¡Entrenamiento guardado! Tu entrenador ya puede verlo.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
 
-      <section className="flex flex-col gap-3" aria-labelledby="mis-ejercicios">
-        <Eyebrow>
-          <span id="mis-ejercicios">Tus ejercicios</span>
-        </Eyebrow>
-        {exercises.loading ? (
-          <div className="py-6 text-accent">
-            <Spinner label="Cargando ejercicios…" />
-          </div>
-        ) : exercises.error ? (
-          <Notice tone="error">No se han podido cargar tus ejercicios. Revisa tu conexión.</Notice>
-        ) : exercises.data.length === 0 ? (
-          <Card>
-            <EmptyState title="Aún no tienes ejercicios">
-              Cuando tu entrenador te añada ejercicios, aparecerán aquí con su vídeo explicativo.
-            </EmptyState>
-          </Card>
-        ) : (
-          <>
-            {current ? (
-              <Card className="flex flex-col gap-3 border-accent/50">
-                <p className="font-semibold">Tienes un entrenamiento a medias</p>
-                <p className="text-sm text-muted">
-                  {sessionSummary(current).doneSets} de {sessionSummary(current).totalSets} series hechas.
-                </p>
-                <Button size="lg" block onClick={() => navigate(`/cliente/entrenar/${current.id}`)}>
-                  Continuar entrenamiento
+      {current && (
+        <Card className="flex flex-col gap-3 border-accent/50">
+          <p className="font-semibold">Tienes un entrenamiento a medias</p>
+          <p className="text-sm text-muted">
+            {current.title && `${current.title} · `}
+            {sessionSummary(current).doneSets} de {sessionSummary(current).totalSets} series hechas.
+          </p>
+          <Button size="lg" block onClick={() => navigate(`/cliente/entrenar/${current.id}`)}>
+            Continuar entrenamiento
+          </Button>
+        </Card>
+      )}
+
+      {hasProgram && (
+        <section className="flex flex-col gap-3" aria-labelledby="mi-rutina">
+          <Eyebrow>
+            <span id="mi-rutina">Tu rutina</span>
+          </Eyebrow>
+          <ClientProgramView programs={programs.data} onStart={onStartDay} disabled={sessions.loading || !!current} />
+        </section>
+      )}
+
+      {(!hasProgram || exercises.data.length > 0) && (
+        <section className="flex flex-col gap-3" aria-labelledby="mis-ejercicios">
+          <Eyebrow>
+            <span id="mis-ejercicios">{hasProgram ? 'Otros ejercicios' : 'Tus ejercicios'}</span>
+          </Eyebrow>
+          {exercises.loading || programs.loading ? (
+            <div className="py-6 text-accent">
+              <Spinner label="Cargando ejercicios…" />
+            </div>
+          ) : exercises.error ? (
+            <Notice tone="error">No se han podido cargar tus ejercicios. Revisa tu conexión.</Notice>
+          ) : exercises.data.length === 0 ? (
+            <Card>
+              <EmptyState title="Aún no tienes ejercicios">
+                Cuando tu entrenador te prepare la rutina, aparecerá aquí con sus vídeos explicativos.
+              </EmptyState>
+            </Card>
+          ) : (
+            <>
+              {!current && (
+                <Button size="lg" block variant={hasProgram ? 'secondary' : 'primary'} onClick={onStart} disabled={sessions.loading}>
+                  {hasProgram ? 'Entrenar estos ejercicios' : 'Empezar entrenamiento'}
                 </Button>
-              </Card>
-            ) : (
-              <Button size="lg" block onClick={onStart} disabled={sessions.loading}>
-                Empezar entrenamiento
-              </Button>
-            )}
-            <ol className="flex flex-col gap-3">
-              {exercises.data.map((e, i) => (
-                <li key={e.id}>
-                  <ExerciseItem exercise={e} index={i} />
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
+              )}
+              <ol className="flex flex-col gap-3">
+                {exercises.data.map((e, i) => (
+                  <li key={e.id}>
+                    <ExerciseItem exercise={e} index={i} />
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+      )}
 
       {history.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby="historial">

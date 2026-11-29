@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Spinner } from './Spinner'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
-type Size = 'md' | 'lg'
+type Size = 'sm' | 'md' | 'lg'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-accent-strong text-white hover:bg-accent active:bg-accent-strong',
@@ -12,6 +12,7 @@ const variants: Record<Variant, string> = {
 }
 
 const sizes: Record<Size, string> = {
+  sm: 'h-9 px-3 text-sm rounded-lg',
   md: 'h-11 px-4 text-sm rounded-xl',
   lg: 'h-14 px-6 text-base rounded-2xl',
 }

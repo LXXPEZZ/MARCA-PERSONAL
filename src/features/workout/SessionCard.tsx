@@ -19,6 +19,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: Session
       <summary className="flex cursor-pointer list-none items-start justify-between gap-3 p-4">
         <div className="min-w-0">
           <p className="font-semibold first-letter:uppercase">{start ? dateFmt.format(start) : 'Sin fecha'}</p>
+          {session.title && <p className="text-sm text-fg/90">{session.title}</p>}
           <p className="mt-0.5 text-sm text-muted">
             {s.doneSets}/{s.totalSets} series
             {s.volume > 0 && ` · ${s.volume.toLocaleString('es-ES')} kg`}
