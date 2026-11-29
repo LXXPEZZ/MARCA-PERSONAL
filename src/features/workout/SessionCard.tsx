@@ -1,4 +1,5 @@
 import { sessionSummary } from '../../lib/sessions'
+import { WellnessSummary } from './Wellness'
 import type { SessionDoc } from '../../lib/types'
 
 const dateFmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -40,13 +41,17 @@ export function SessionCard({ session, defaultOpen = false }: { session: Session
             {session.notes}
           </p>
         )}
-        {session.exercises.map((e, i) => (
+        <WellnessSummary value={session.wellness} />
+        {session.exercises.map((e, i) => {
+          const rir = Boolean(e.planned.rir) || e.sets.some((x) => x.rir != null)
+          return (
           <div key={i} className="flex flex-col gap-2">
             <p className="font-medium">
               {i + 1}. {e.name}
               {(e.planned.sets || e.planned.reps) && (
                 <span className="ml-2 text-xs font-normal text-faint">
                   plan: {[e.planned.sets, e.planned.reps].filter(Boolean).join(' × ')}
+                  {e.planned.rir && ` · RIR ${e.planned.rir}`}
                 </span>
               )}
             </p>
@@ -56,7 +61,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: Session
                   <th className="w-8 font-medium">#</th>
                   <th className="font-medium">Kg</th>
                   <th className="font-medium">Reps</th>
-                  <th className="font-medium">RPE</th>
+                  <th className="font-medium">{rir ? 'RIR' : 'RPE'}</th>
                   <th className="font-medium">Observación</th>
                 </tr>
               </thead>
@@ -66,7 +71,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: Session
                     <td className="py-0.5">{j + 1}</td>
                     <td>{set.weightKg != null ? num(set.weightKg) : '—'}</td>
                     <td>{set.reps ?? '—'}</td>
-                    <td>{set.rpe != null ? num(set.rpe) : '—'}</td>
+                    <td>{rir ? (set.rir != null ? set.rir : '—') : set.rpe != null ? num(set.rpe) : '—'}</td>
                     <td className="text-muted no-underline">{set.notes}</td>
                   </tr>
                 ))}
@@ -74,7 +79,8 @@ export function SessionCard({ session, defaultOpen = false }: { session: Session
             </table>
             {e.notes && <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-sm text-muted">{e.notes}</p>}
           </div>
-        ))}
+          )
+        })}
         <p className="text-xs text-faint">Las series tachadas no se marcaron como hechas.</p>
       </div>
     </details>

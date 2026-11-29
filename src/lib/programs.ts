@@ -377,7 +377,7 @@ export function dayToSessionExercises(day: ProgramDay, setsFor: (sets: string) =
         exerciseId: e.id,
         name: `${label}. ${e.name}`,
         videoUrl: e.videoUrl,
-        planned: { sets: e.sets || b.rounds, reps: e.reps, rest: e.rest || b.rest, notes },
+        planned: { sets: e.sets || b.rounds, reps: e.reps, rest: e.rest || b.rest, notes, ...(e.rir ? { rir: e.rir } : {}), ...(e.rpe ? { rpe: e.rpe } : {}) },
         notes: '',
         sets: Array.from({ length: setsFor(e.sets || b.rounds) }, emptySet),
       })

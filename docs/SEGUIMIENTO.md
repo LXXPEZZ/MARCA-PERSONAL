@@ -132,3 +132,12 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Arreglos: la animación de entrada dejaba un `transform` que rompía las barras fijas (temporizador de descanso); y al empezar un
   entrenamiento con conexión, la pantalla podía decir «No encontramos este entrenamiento» si la lectura llegaba antes que la escritura.
 - Reglas: `programs` (el cliente solo lee sus rutinas activas, no puede cambiarlas) y `programChanges`. 51 pruebas OK (5 nuevas).
+
+## 30/11/2026 · Evolución, paso 6: panel del cliente (RIR real y sensaciones)
+
+- Si el entrenador planifica un ejercicio con RIR, el cliente apunta el **RIR real** de cada serie (0 a 5+); si no, el RPE como antes.
+- **Sensaciones del día** al entrenar (opcional): energía, sueño, agujetas y estrés del 1 al 5. Se guardan con la sesión (`wellness`).
+- El entrenador las ve en el historial del cliente; lo que conviene vigilar (poca energía o sueño, muchas agujetas o estrés) sale en naranja.
+- Al marcar una serie como hecha sin escribir las repeticiones, se apuntan las planificadas si son un número fijo (antes quedaban vacías).
+- Reglas: `wellness` validado (cada valor vacío o entero del 1 al 5). 52 pruebas OK (1 nueva). Flujo antiguo sin conexión sigue OK.
+- Fase 3 del plan (acceso): ya estaba hecha; las invitaciones de entrenador no se hacen porque la app es solo para Aaron.

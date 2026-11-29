@@ -849,3 +849,28 @@ describe('rutinas', () => {
     expect(prescription(p.weeks[0].days[0].blocks[0].exercises[0])).toBe('4 × 6 · 80 kg · RIR 2 · desc. 2 min')
   })
 })
+
+describe('sensaciones y RIR real', () => {
+  it('el cliente guarda sensaciones del 1 al 5 y RIR por serie', async () => {
+    const code = generateInviteCode()
+    await register('laura', 'laura@test.com', code, await seedInvite(code))
+    const laura = db('laura', 'laura@test.com')
+    const p = emptyProgram('laura')
+    p.weeks[0].days[0].blocks.push({ ...emptyBlock(), exercises: [emptyExercise({ name: 'Sentadilla', sets: '3', reps: '5', rir: '2' })] })
+    const exercises = dayToSessionExercises(p.weeks[0].days[0], plannedSetCount, emptySet)
+    expect(exercises[0].planned.rir).toBe('2')
+    const ref = doc(collection(laura, 'sessions'))
+    await assertSucceeds(
+      setDoc(ref, { trainerId: TRAINER, clientId: 'laura', status: 'in_progress', exercises, notes: '', startedAt: serverTimestamp(), finishedAt: null, updatedAt: serverTimestamp() }),
+    )
+    exercises[0].sets[0] = { ...exercises[0].sets[0], weightKg: 100, reps: 5, rir: 2, done: true }
+    const good = { energy: 4, sleep: 2, soreness: null, stress: 3 }
+    await assertSucceeds(updateDoc(ref, { exercises, wellness: good, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { wellness: { ...good, energy: 7 }, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { wellness: { ...good, energy: 3.5 }, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { wellness: { ...good, mood: 3 }, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { wellness: 'bien', updatedAt: serverTimestamp() }))
+    const snap = await getDoc(doc(db(TRAINER), 'sessions', ref.id))
+    expect(snap.data()?.wellness).toEqual(good)
+  })
+})

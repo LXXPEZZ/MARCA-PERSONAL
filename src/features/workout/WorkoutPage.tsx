@@ -7,8 +7,9 @@ import { Spinner } from '../../components/ui/Spinner'
 import { errorMessage } from '../../lib/errors'
 import { parseVideoUrl } from '../../lib/exercises'
 import { db } from '../../lib/firebase'
-import { discardSession, emptySet, finishSession, parseRestSeconds, saveSessionProgress, sessionSummary } from '../../lib/sessions'
-import type { SessionExercise, SetLog } from '../../lib/types'
+import { EMPTY_WELLNESS, discardSession, emptySet, finishSession, parseRestSeconds, saveSessionProgress, sessionSummary, type SessionProgress } from '../../lib/sessions'
+import type { SessionExercise, SetLog, Wellness } from '../../lib/types'
+import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession } from './data'
 import { RestTimer } from './RestTimer'
@@ -46,12 +47,14 @@ function SetRow({
   index,
   set,
   plannedReps,
+  useRir,
   onChange,
   onDone,
 }: {
   index: number
   set: SetLog
   plannedReps: string
+  useRir: boolean
   onChange: (s: SetLog) => void
   onDone: () => void
 }) {
@@ -62,23 +65,41 @@ function SetRow({
         <span className="text-center text-sm font-semibold text-faint">{index + 1}</span>
         <NumberCell label={`Peso serie ${index + 1}`} placeholder="kg" max={1000} value={set.weightKg} onChange={(v) => onChange({ ...set, weightKg: v })} />
         <NumberCell label={`Repeticiones serie ${index + 1}`} placeholder={plannedReps || 'reps'} max={500} value={set.reps} onChange={(v) => onChange({ ...set, reps: v == null ? null : Math.round(v) })} />
-        <select
-          aria-label={`Esfuerzo serie ${index + 1}`}
-          value={set.rpe ?? ''}
-          onChange={(e) => onChange({ ...set, rpe: e.target.value ? Number(e.target.value) : null })}
-          className={`${cellInput} px-1`}
-        >
-          <option value="">RPE</option>
-          {[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => (
-            <option key={v} value={v}>
-              {String(v).replace('.', ',')}
-            </option>
-          ))}
-        </select>
+        {useRir ? (
+          <select
+            aria-label={`Repeticiones en recámara serie ${index + 1}`}
+            value={set.rir ?? ''}
+            onChange={(e) => onChange({ ...set, rir: e.target.value ? Number(e.target.value) : null })}
+            className={`${cellInput} px-1`}
+          >
+            <option value="">RIR</option>
+            {[0, 1, 2, 3, 4, 5].map((v) => (
+              <option key={v} value={v}>
+                {v === 5 ? '5+' : v}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select
+            aria-label={`Esfuerzo serie ${index + 1}`}
+            value={set.rpe ?? ''}
+            onChange={(e) => onChange({ ...set, rpe: e.target.value ? Number(e.target.value) : null })}
+            className={`${cellInput} px-1`}
+          >
+            <option value="">RPE</option>
+            {[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => (
+              <option key={v} value={v}>
+                {String(v).replace('.', ',')}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           onClick={() => {
             const done = !set.done
-            onChange({ ...set, done })
+            // Si no escribió las repeticiones y el plan dice un número fijo, se da por hecho lo planificado.
+            const planned = /^\d{1,3}$/.test(plannedReps.trim()) ? Number(plannedReps.trim()) : null
+            onChange({ ...set, done, reps: done && set.reps == null ? planned : set.reps })
             if (done) onDone()
           }}
           aria-pressed={set.done}
@@ -124,6 +145,8 @@ function ExerciseBlock({
     .filter(Boolean)
     .join(' · ')
   const doneCount = exercise.sets.filter((s) => s.done).length
+  // Si el entrenador lo planificó con RIR, el cliente apunta el RIR real; si no, el RPE.
+  const useRir = Boolean(p.rir)
 
   function setAt(i: number, s: SetLog) {
     onChange({ ...exercise, sets: exercise.sets.map((x, j) => (j === i ? s : x)) })
@@ -165,12 +188,12 @@ function ExerciseBlock({
           <span>#</span>
           <span>Kg</span>
           <span>Reps</span>
-          <span>RPE</span>
+          <span>{useRir ? 'RIR' : 'RPE'}</span>
           <span>Hecha</span>
         </div>
         <ol className="flex flex-col gap-2">
           {exercise.sets.map((s, i) => (
-            <SetRow key={i} index={i} set={s} plannedReps={p.reps} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
           ))}
         </ol>
         <div className="mt-3 flex gap-2">
@@ -215,17 +238,19 @@ export function WorkoutPage() {
   const session = useSession(sessionId)
   const [exercises, setExercises] = useState<SessionExercise[] | null>(null)
   const [notes, setNotes] = useState('')
+  const [wellness, setWellness] = useState<Wellness>(EMPTY_WELLNESS)
   const [error, setError] = useState<string | null>(null)
   const [rest, setRest] = useState<{ seconds: number; key: number } | null>(null)
   const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const latest = useRef<{ exercises: SessionExercise[]; notes: string } | null>(null)
+  const latest = useRef<SessionProgress | null>(null)
 
   // Se carga una vez desde el servidor (o desde el móvil si no hay conexión); luego manda lo que escribe el cliente.
   useEffect(() => {
     if (session.data && exercises == null) {
       setExercises(session.data.exercises)
       setNotes(session.data.notes)
+      setWellness(session.data.wellness ?? EMPTY_WELLNESS)
     }
   }, [session.data, exercises])
 
@@ -242,7 +267,7 @@ export function WorkoutPage() {
 
   const onError = (err: unknown) => setError(errorMessage(err))
 
-  function scheduleSave(next: { exercises: SessionExercise[]; notes: string }) {
+  function scheduleSave(next: SessionProgress) {
     latest.current = next
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
@@ -277,7 +302,7 @@ export function WorkoutPage() {
   function updateExercise(i: number, e: SessionExercise) {
     const next = exercises!.map((x, j) => (j === i ? e : x))
     setExercises(next)
-    scheduleSave({ exercises: next, notes })
+    scheduleSave({ exercises: next, notes, wellness })
   }
 
   function onSetDone(i: number) {
@@ -288,7 +313,7 @@ export function WorkoutPage() {
   function onFinish() {
     window.clearTimeout(timer.current)
     timer.current = undefined
-    finishSession(db, sessionId, { exercises: exercises!, notes }, onError)
+    finishSession(db, sessionId, { exercises: exercises!, notes, wellness }, onError)
     navigate('/cliente', { replace: true, state: { finished: true } })
   }
 
@@ -323,6 +348,14 @@ export function WorkoutPage() {
         <ExerciseBlock key={i} exercise={e} index={i} onChange={(v) => updateExercise(i, v)} onSetDone={() => onSetDone(i)} />
       ))}
 
+      <WellnessCard
+        value={wellness}
+        onChange={(w) => {
+          setWellness(w)
+          scheduleSave({ exercises, notes, wellness: w })
+        }}
+      />
+
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-muted">Observaciones generales</span>
         <textarea
@@ -332,7 +365,7 @@ export function WorkoutPage() {
           placeholder="Cómo ha ido el entrenamiento en general: energía, sueño, molestias…"
           onChange={(e) => {
             setNotes(e.target.value)
-            scheduleSave({ exercises, notes: e.target.value })
+            scheduleSave({ exercises, notes: e.target.value, wellness })
           }}
           className="min-h-20 rounded-xl border border-line bg-surface px-3 py-2 text-base text-fg placeholder:text-faint focus:border-accent focus:outline-none"
         />

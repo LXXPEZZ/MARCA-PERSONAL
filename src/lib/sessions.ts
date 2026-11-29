@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
-import type { ClientExerciseDoc, SessionDoc, SessionExercise, SetLog, WithId } from './types'
+import type { ClientExerciseDoc, SessionDoc, SessionExercise, SetLog, Wellness, WithId } from './types'
 
 export function emptySet(): SetLog {
   return { weightKg: null, reps: null, rpe: null, notes: '', done: false }
@@ -64,20 +64,30 @@ export function startSession(
   return ref.id
 }
 
+export type SessionProgress = Pick<SessionDoc, 'exercises' | 'notes'> & { wellness?: Wellness | null }
+
+export const EMPTY_WELLNESS: Wellness = { energy: null, sleep: null, soreness: null, stress: null }
+
+/** Las sensaciones solo se guardan si el cliente ha marcado alguna. */
+function progressFields(data: SessionProgress) {
+  const w = data.wellness
+  const hasWellness = w && Object.values(w).some((v) => v != null)
+  return { exercises: data.exercises, notes: data.notes, ...(hasWellness ? { wellness: w } : {}) }
+}
+
 /** Guarda el progreso. No se espera al servidor: sin conexión se queda en el móvil y se sube después. */
 export function saveSessionProgress(
   db: Firestore,
   id: string,
-  data: Pick<SessionDoc, 'exercises' | 'notes'>,
+  data: SessionProgress,
   onError: (err: unknown) => void,
 ) {
-  updateDoc(doc(db, 'sessions', id), { exercises: data.exercises, notes: data.notes, updatedAt: serverTimestamp() }).catch(onError)
+  updateDoc(doc(db, 'sessions', id), { ...progressFields(data), updatedAt: serverTimestamp() }).catch(onError)
 }
 
-export function finishSession(db: Firestore, id: string, data: Pick<SessionDoc, 'exercises' | 'notes'>, onError: (err: unknown) => void) {
+export function finishSession(db: Firestore, id: string, data: SessionProgress, onError: (err: unknown) => void) {
   updateDoc(doc(db, 'sessions', id), {
-    exercises: data.exercises,
-    notes: data.notes,
+    ...progressFields(data),
     status: 'completed',
     finishedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

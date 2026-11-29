@@ -112,6 +112,8 @@ export interface SetLog {
   reps: number | null
   /** Esfuerzo percibido de 1 a 10 (opcional). */
   rpe: number | null
+  /** Repeticiones en recámara reales, de 0 a 5 (si el plan se marcó con RIR). */
+  rir?: number | null
   /** Observación del cliente sobre esta serie. */
   notes: string
   done: boolean
@@ -122,10 +124,21 @@ export interface SessionExercise {
   exerciseId: string
   name: string
   videoUrl: string
-  planned: { sets: string; reps: string; rest: string; notes: string }
+  planned: { sets: string; reps: string; rest: string; notes: string; rir?: string; rpe?: string }
   /** Observación del cliente sobre el ejercicio entero. */
   notes: string
   sets: SetLog[]
+}
+
+export interface Wellness {
+  /** 1 muy baja … 5 muy alta */
+  energy: number | null
+  /** 1 muy mal … 5 muy bien */
+  sleep: number | null
+  /** 1 ninguna … 5 muchas */
+  soreness: number | null
+  /** 1 nada … 5 mucho */
+  stress: number | null
 }
 
 export type SessionStatus = 'in_progress' | 'completed'
@@ -143,6 +156,8 @@ export interface SessionDoc {
   notes: string
   /** Qué entrenamiento era, si sale de una rutina: «Fuerza base · Semana 2 · Día A». */
   title?: string
+  /** Cómo se sentía el cliente ese día, de 1 a 5 (opcional). */
+  wellness?: Wellness
   startedAt: Timestamp
   finishedAt: Timestamp | null
   updatedAt: Timestamp
