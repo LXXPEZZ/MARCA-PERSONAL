@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise, swapOrder, updateClientExercise } from '../src/lib/exercises'
+import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
@@ -408,6 +409,30 @@ describe('entrenamientos realizados', () => {
     expect(parseRestSeconds('1:30')).toBe(90)
     expect(parseRestSeconds('1,5 min')).toBe(90)
     expect(parseRestSeconds('')).toBeNull()
+  })
+})
+
+describe('exportar todo', () => {
+  it('el entrenador y el cliente pueden descargar sus datos y no los de otros', async () => {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code)
+    await register('laura', 'laura@test.com', code, invite)
+    await addClientExercise(db(TRAINER), TRAINER, 'laura', { ...EMPTY_EXERCISE, name: 'Sentadilla' }, 1)
+    await seedInvite(generateInviteCode(), { email: 'pablo@test.com' })
+
+    const trainerFile = await exportTrainerData(db(TRAINER), TRAINER)
+    expect(trainerFile.collections.clients).toHaveLength(1)
+    expect(trainerFile.collections.invites).toHaveLength(2)
+    expect(trainerFile.collections.clientExercises).toHaveLength(1)
+    expect(typeof trainerFile.collections.clients[0].createdAt).toBe('string')
+
+    const otherFile = await exportTrainerData(db(OTHER_TRAINER), OTHER_TRAINER)
+    expect(countRecords(otherFile)).toBe(0)
+
+    const clientFile = await exportClientData(db('laura', 'laura@test.com'), 'laura')
+    expect(clientFile.collections.users).toHaveLength(1)
+    expect(clientFile.collections.clientExercises).toHaveLength(1)
+    await expect(exportClientData(db('pablo', 'pablo@test.com'), 'laura')).rejects.toThrow()
   })
 })
 

@@ -17,7 +17,7 @@
 - Panel del entrenador (resumen), lista de clientes con filtros, ficha editable,
   desactivar, reactivar y archivar acceso (nunca se borra el historial).
 - Inicio y perfil del cliente; pantalla de «acceso en pausa» si está desactivado.
-- Reglas de seguridad de Firestore con 25 pruebas automáticas en el emulador.
+- Reglas de seguridad de Firestore con 26 pruebas automáticas en el emulador.
 - Recorrido completo probado en navegador: invitar, registrarse, editar ficha, desactivar y reactivar.
 - Ejercicios de cada cliente (decisión de Aaron, 29/11: sin biblioteca aparte). Desde la ficha del cliente
   el entrenador añade los ejercicios que quiera (series, repeticiones, descanso, notas y enlace de vídeo de
@@ -25,12 +25,14 @@
 - Modo entrenamiento: el cliente empieza, apunta peso, reps y RPE por serie, observaciones por serie,
   por ejercicio y generales, con temporizador de descanso. Funciona sin conexión y se sube al volver.
   Al terminar queda cerrado en el historial (no se puede cambiar). El entrenador lo ve en la ficha.
+- «Exportar todo» en el panel del entrenador (copia en JSON) y «Descargar mis datos» en el perfil del
+  cliente (portabilidad RGPD). Restaurar desde la copia aún no está hecho.
 
 ### Siguiente entrega (Fase 1)
 1. ~~Ejercicios por cliente con vídeo~~ (hecho).
 2. ~~Modo entrenamiento con registro sin conexión y observaciones~~ (hecho).
 3. ~~Historial del cliente y resultados para el entrenador~~ (hecho, versión básica).
-6. Botón «Exportar todo», publicación en Firebase Hosting y prueba en un móvil real.
+6. ~~Botón «Exportar todo»~~ (hecho). Falta publicar en Firebase Hosting (necesita a Aaron) y probar en un móvil real.
 
 ### Después de la Fase 1 (decidido por Aaron)
 - Medición: corporal (pliegues, Jackson-Pollock + Siri), altura de salto y velocidad de la carga con la cámara.
