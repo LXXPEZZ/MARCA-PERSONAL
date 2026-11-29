@@ -1,16 +1,41 @@
+import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Button } from '../../components/ui/Button'
 import { Card, Eyebrow } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Notice } from '../../components/ui/Notice'
 import { Spinner } from '../../components/ui/Spinner'
 import { greeting, todayLabel } from '../../lib/dates'
+import { errorMessage } from '../../lib/errors'
+import { db } from '../../lib/firebase'
+import { sessionSummary, startSession } from '../../lib/sessions'
 import { useClient } from '../auth/AuthProvider'
 import { useClientExercises } from '../exercises/data'
 import { ExerciseItem } from '../exercises/ExerciseItem'
+import { useSessions } from '../workout/data'
+import { SessionCard } from '../workout/SessionCard'
 
 export function ClientHome() {
-  const { user, profile } = useClient()
+  const { user, profile, client } = useClient()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const justFinished = (location.state as { finished?: boolean } | null)?.finished
   const exercises = useClientExercises(user.uid)
+  const sessions = useSessions(user.uid)
+  const [error, setError] = useState<string | null>(null)
   const firstName = profile.displayName.split(' ')[0]
+  const current = sessions.data.find((s) => s.status === 'in_progress')
+  const history = sessions.data.filter((s) => s.status === 'completed')
+
+  function onStart() {
+    if (!client) return
+    setError(null)
+    const id = startSession(db, { clientId: user.uid, trainerId: client.trainerId, exercises: exercises.data }, (err) =>
+      setError(errorMessage(err)),
+    )
+    navigate(`/cliente/entrenar/${id}`)
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -19,6 +44,9 @@ export function ClientHome() {
           {greeting()}, {firstName}
         </h1>
       </header>
+
+      {justFinished && <Notice tone="success">¡Entrenamiento guardado! Tu entrenador ya puede verlo.</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
 
       <section className="flex flex-col gap-3" aria-labelledby="mis-ejercicios">
         <Eyebrow>
@@ -37,15 +65,43 @@ export function ClientHome() {
             </EmptyState>
           </Card>
         ) : (
-          <ol className="flex flex-col gap-3">
-            {exercises.data.map((e, i) => (
-              <li key={e.id}>
-                <ExerciseItem exercise={e} index={i} />
-              </li>
-            ))}
-          </ol>
+          <>
+            {current ? (
+              <Card className="flex flex-col gap-3 border-accent/50">
+                <p className="font-semibold">Tienes un entrenamiento a medias</p>
+                <p className="text-sm text-muted">
+                  {sessionSummary(current).doneSets} de {sessionSummary(current).totalSets} series hechas.
+                </p>
+                <Button size="lg" block onClick={() => navigate(`/cliente/entrenar/${current.id}`)}>
+                  Continuar entrenamiento
+                </Button>
+              </Card>
+            ) : (
+              <Button size="lg" block onClick={onStart} disabled={sessions.loading}>
+                Empezar entrenamiento
+              </Button>
+            )}
+            <ol className="flex flex-col gap-3">
+              {exercises.data.map((e, i) => (
+                <li key={e.id}>
+                  <ExerciseItem exercise={e} index={i} />
+                </li>
+              ))}
+            </ol>
+          </>
         )}
       </section>
+
+      {history.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="historial">
+          <Eyebrow>
+            <span id="historial">Historial</span>
+          </Eyebrow>
+          {history.slice(0, 10).map((s) => (
+            <SessionCard key={s.id} session={s} />
+          ))}
+        </section>
+      )}
     </div>
   )
 }
