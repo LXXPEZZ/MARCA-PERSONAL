@@ -30,6 +30,7 @@ import { estimateFps, jumpErrorCm, jumpHeightCm, realFlightMs } from '../src/lib
 import { addJumpTest, addVelocityTest } from '../src/lib/jumpTests'
 import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMeter } from '../src/lib/velocity'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
+import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
@@ -714,5 +715,48 @@ describe('enlaces de vídeo', () => {
     expect(parseVideoUrl('http://youtu.be/dQw4w9WgXcQ')).toBeNull()
     expect(parseVideoUrl('https://ejemplo.com/video')).toBeNull()
     expect(parseVideoUrl('no es un enlace')).toBeNull()
+  })
+})
+
+describe('biblioteca de ejercicios', () => {
+  const hip = { ...EMPTY_LIBRARY_EXERCISE, name: 'Hip thrust', region: 'lower' as const, muscleGroups: ['glutes' as const], goals: ['strength' as const], videoUrl: 'https://youtu.be/abc123' }
+
+  it('cada entrenador gestiona solo su biblioteca', async () => {
+    const id = await addLibraryExercise(db(TRAINER), TRAINER, hip)
+    await assertSucceeds(getDocs(query(collection(db(TRAINER), 'exerciseLibrary'), where('trainerId', '==', TRAINER))))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'exerciseLibrary', id)))
+    await assertFails(updateLibraryExercise(db(OTHER_TRAINER), id, { ...hip, name: 'Robado' }))
+    await assertFails(deleteDoc(doc(db(OTHER_TRAINER), 'exerciseLibrary', id)))
+    await assertSucceeds(updateLibraryExercise(db(TRAINER), id, { ...hip, cues: 'Mentón dentro' }))
+    await assertSucceeds(deleteDoc(doc(db(TRAINER), 'exerciseLibrary', id)))
+  })
+
+  it('un cliente no puede leer ni escribir la biblioteca', async () => {
+    const code = generateInviteCode()
+    await register('laura', 'laura@test.com', code, await seedInvite(code))
+    const id = await addLibraryExercise(db(TRAINER), TRAINER, hip)
+    await assertFails(getDoc(doc(db('laura', 'laura@test.com'), 'exerciseLibrary', id)))
+    await assertFails(addLibraryExercise(db('laura', 'laura@test.com'), 'laura', hip))
+  })
+
+  it('valida categorías y vídeo', async () => {
+    await assertFails(addLibraryExercise(db(TRAINER), TRAINER, { ...hip, region: 'cabeza' as never }))
+    await assertFails(addLibraryExercise(db(TRAINER), TRAINER, { ...hip, muscleGroups: ['orejas' as never] }))
+    await assertFails(addLibraryExercise(db(TRAINER), TRAINER, { ...hip, goals: ['magia' as never] }))
+    await assertFails(addLibraryExercise(db(TRAINER), TRAINER, { ...hip, videoUrl: 'http://malo.com/x' }))
+    await assertFails(addLibraryExercise(db(TRAINER), TRAINER, { ...hip, name: '' }))
+  })
+
+  it('filtros y paso de ejercicios existentes', () => {
+    const list = [
+      { ...hip, name: 'Hip thrust' },
+      { ...EMPTY_LIBRARY_EXERCISE, name: 'Press banca', region: 'upper' as const, muscleGroups: ['chest' as const], goals: ['strength' as const] },
+      { ...EMPTY_LIBRARY_EXERCISE, name: 'Salto al cajón', region: 'lower' as const, goals: ['plyometrics' as const] },
+    ]
+    expect(filterLibrary(list, { search: '', region: 'lower', muscle: '', goal: '' }).map((e) => e.name)).toEqual(['Hip thrust', 'Salto al cajón'])
+    expect(filterLibrary(list, { search: 'cajon', region: '', muscle: '', goal: '' }).map((e) => e.name)).toEqual(['Salto al cajón'])
+    expect(filterLibrary(list, { search: '', region: '', muscle: 'chest', goal: 'strength' }).map((e) => e.name)).toEqual(['Press banca'])
+    const used = [{ name: 'hip  THRUST' }, { name: 'Remo' }, { name: 'remo' }].map((e, i) => ({ id: String(i), ...e })) as never[]
+    expect(missingFromLibrary(used, list).map((e: { name: string }) => e.name)).toEqual(['Remo'])
   })
 })

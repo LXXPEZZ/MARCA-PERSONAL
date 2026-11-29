@@ -12,6 +12,7 @@ import { ClientHome } from '../features/client/ClientHome'
 import { ClientProfile } from '../features/client/ClientProfile'
 import { ClientDetailPage } from '../features/clients/ClientDetailPage'
 import { ClientsPage } from '../features/clients/ClientsPage'
+import { LibraryPage } from '../features/library/LibraryPage'
 import { WorkoutPage } from '../features/workout/WorkoutPage'
 import { TrainerHome } from '../features/trainer/TrainerHome'
 import { ClientLayout } from './ClientLayout'
@@ -70,6 +71,7 @@ export const router = createBrowserRouter([
       { index: true, element: <TrainerHome /> },
       { path: 'clientes', element: <ClientsPage /> },
       { path: 'clientes/:clientId', element: <ClientDetailPage /> },
+      { path: 'ejercicios', element: <LibraryPage /> },
     ],
   },
   {

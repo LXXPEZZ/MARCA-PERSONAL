@@ -102,3 +102,14 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Lista de clientes: **búsqueda** por nombre o email (sin importar tildes) y **filtro por nivel**, además del estado.
 - Reglas: campos nuevos validados (teléfono solo con dígitos y signos, nivel de una lista, longitudes máximas). 42 pruebas OK (2 nuevas).
 - E2E: rellenar y guardar la ficha, notas privadas persistentes, búsqueda «nunez» encuentra «Núñez», filtro por nivel. Sin errores.
+
+## 29/11/2026 · Evolución, paso 4: biblioteca de ejercicios
+
+- Nueva sección **Ejercicios** (menú del entrenador): biblioteca propia con nombre, vídeo, zona, grupos musculares, patrón
+  de movimiento, objetivos, material, dificultad, descripción, indicaciones técnicas y errores frecuentes.
+- **Búsqueda y filtros** por zona (chips), grupo muscular y objetivo. Cada ejercicio se despliega con su vídeo y sus indicaciones.
+- **Importar lo que ya hay:** un botón busca los ejercicios ya puestos en las fichas de los clientes y los pasa a la biblioteca de golpe.
+- En la ficha del cliente, **«Desde la biblioteca»** rellena el ejercicio (nombre, vídeo e indicaciones) y solo falta poner series y repeticiones.
+  Se puede seguir escribiendo un ejercicio a mano.
+- Colección `exerciseLibrary` solo para su entrenador; listas validadas en las reglas. 46 pruebas OK (4 nuevas).
+- E2E: importar 2, crear uno completo, filtrar por zona y músculo, añadir desde la ficha. Sin errores.

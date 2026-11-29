@@ -18,6 +18,7 @@ import { db } from '../../lib/firebase'
 import { useClientExercises } from './data'
 import { ExerciseEditor } from './ExerciseEditor'
 import { ExerciseItem } from './ExerciseItem'
+import { LibraryPicker } from '../library/LibraryPicker'
 
 const iconButton = 'rounded-lg p-2 text-muted hover:bg-raised hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent'
 
@@ -25,6 +26,8 @@ const iconButton = 'rounded-lg p-2 text-muted hover:bg-raised hover:text-fg disa
 export function ClientExercisesPanel({ clientId, trainerId, clientName }: { clientId: string; trainerId: string; clientName: string }) {
   const exercises = useClientExercises(clientId, trainerId)
   const [adding, setAdding] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [prefill, setPrefill] = useState<{ key: string; input: ExerciseInput }>({ key: 'empty', input: EMPTY_EXERCISE })
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +45,8 @@ export function ClientExercisesPanel({ clientId, trainerId, clientName }: { clie
 
   async function onAdd(input: ExerciseInput) {
     await run(() => addClientExercise(db, trainerId, clientId, input, nextOrder(list)))
+    // Si venía de la biblioteca, se cierra; si es uno escrito a mano, queda abierto para añadir otro.
+    if (prefill.key !== 'empty') setAdding(false)
   }
 
   return (
@@ -51,20 +56,39 @@ export function ClientExercisesPanel({ clientId, trainerId, clientName }: { clie
           <h2 className="text-lg font-bold">Ejercicios</h2>
           <p className="mt-1 text-sm text-muted">{clientName} los ve en su app, en este orden y con su vídeo.</p>
         </div>
-        {!adding && (
-          <Button onClick={() => { setAdding(true); setEditing(null) }}>
-            <Icon name="plus" size={18} />
-            Añadir ejercicio
-          </Button>
+        {!adding && !picking && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => { setPicking(true); setEditing(null) }}>
+              <Icon name="search" size={18} />
+              Desde la biblioteca
+            </Button>
+            <Button onClick={() => { setPrefill({ key: 'empty', input: EMPTY_EXERCISE }); setAdding(true); setEditing(null) }}>
+              <Icon name="plus" size={18} />
+              Añadir ejercicio
+            </Button>
+          </div>
         )}
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}
 
+      {picking && (
+        <LibraryPicker
+          trainerId={trainerId}
+          onClose={() => setPicking(false)}
+          onPick={(e) => {
+            setPrefill({ key: e.id, input: { ...EMPTY_EXERCISE, name: e.name, videoUrl: e.videoUrl, notes: e.cues.slice(0, 1000) } })
+            setPicking(false)
+            setAdding(true)
+          }}
+        />
+      )}
+
       {adding && (
         <div className="rounded-[var(--radius-card)] border border-accent/40 bg-surface p-4">
           <ExerciseEditor
-            initial={EMPTY_EXERCISE}
+            key={prefill.key}
+            initial={prefill.input}
             submitLabel="Añadir"
             onSubmit={onAdd}
             onCancel={() => setAdding(false)}
