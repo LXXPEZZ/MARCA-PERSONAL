@@ -26,7 +26,7 @@ export function RestTimer({ seconds, onClose }: { seconds: number; onClose: () =
     <div
       role="timer"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center gap-3 border-t border-line bg-raised/95 px-5 py-3 backdrop-blur"
+      className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:rounded-2xl lg:border z-20 mx-auto flex max-w-md items-center gap-3 border-t border-line bg-raised/95 px-5 py-3 backdrop-blur"
     >
       <div className="flex-1">
         <p className="text-xs text-faint">{left === 0 ? 'Descanso terminado' : 'Descanso'}</p>

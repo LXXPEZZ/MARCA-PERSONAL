@@ -5,6 +5,7 @@ import { FullScreenLoader } from '../components/ui/Spinner'
 import { useAuth } from '../features/auth/AuthProvider'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RegisterPage } from '../features/auth/RegisterPage'
+import { WelcomePage } from '../features/auth/WelcomePage'
 import { NoAccessScreen, NoProfileScreen, NotFoundScreen } from '../features/auth/StatusScreens'
 import { ClientHome } from '../features/client/ClientHome'
 import { ClientProfile } from '../features/client/ClientProfile'
@@ -22,7 +23,7 @@ function Home() {
     case 'loading':
       return <FullScreenLoader />
     case 'signedOut':
-      return <Navigate to="/login" replace />
+      return <WelcomePage />
     case 'noProfile':
       return <NoProfileScreen />
     case 'trainer':

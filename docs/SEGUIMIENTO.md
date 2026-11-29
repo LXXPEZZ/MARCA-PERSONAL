@@ -66,3 +66,15 @@
 - `npm audit` avisa de una vulnerabilidad en `@grpc/grpc-js`, que solo usa el SDK de Firebase en Node.js
   (servidor). La app web no la incluye. Se resolverá al actualizar Firebase.
 - El paquete principal pesa unos 300 KB comprimido, casi todo Firebase. Se dividirá por rutas más adelante.
+
+## 29/11/2026 · Evolución, paso 1: diseño y navegación
+
+Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) y pidió empezar por el diseño.
+
+- Sistema de diseño documentado en `docs/DISENO.md` (colores, tipografía, espacios, movimiento, navegación).
+- Pantalla de bienvenida en `/` para quien no ha iniciado sesión: logo vertical, frase, «Iniciar sesión» y «Crear cuenta».
+- «Crear cuenta» sin enlace explica que el acceso es por invitación y deja pegar el enlace recibido.
+- Pantallas de acceso con el mismo fondo, flecha para volver y animación de entrada.
+- `AppShell` común: barra lateral en ordenador y barra inferior en móvil para entrenador **y** cliente (antes el cliente no tenía barra lateral).
+- Comprobado con Playwright (móvil iPhone 13 y ordenador 1440 px): bienvenida, crear cuenta (enlace válido e inválido), login, panel, clientes, alta de cliente pegando el enlace, cerrar sesión. Repetido el flujo de entrenamiento sin conexión: sigue funcionando.
+- Pendiente para el paso 2: acceso con Google (necesita activarlo en la consola) y código corto de vinculación.
