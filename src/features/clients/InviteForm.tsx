@@ -45,8 +45,8 @@ export function InviteForm({ trainerId, onClose }: { trainerId: string; onClose:
           <h2 className="text-xl font-bold">{created ? 'Invitación creada' : 'Invitar a un cliente'}</h2>
           <p className="mt-1 text-sm text-muted">
             {created
-              ? `Envía este enlace a ${created.name}. Solo sirve una vez y caduca en ${INVITE_DAYS} días.`
-              : 'Generamos un enlace de un solo uso. El cliente lo abre, crea su contraseña y queda vinculado a ti.'}
+              ? `Envía el enlace o el código a ${created.name}. Solo sirve una vez, solo para su email, y caduca en ${INVITE_DAYS} días.`
+              : 'Generamos un enlace y un código de un solo uso. El cliente entra con Google o crea su contraseña y queda vinculado a ti.'}
           </p>
         </div>
         <button onClick={onClose} className="rounded-lg p-2 text-muted hover:bg-raised hover:text-fg" aria-label="Cerrar">

@@ -72,13 +72,15 @@ service cloud.firestore {
 
       allow create: if signedIn()
         && userId == uid()
-        && request.resource.data.keys().hasOnly(['role', 'displayName', 'email', 'inviteId', 'createdAt'])
-        && request.resource.data.keys().hasAll(['role', 'displayName', 'email', 'inviteId', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['role', 'displayName', 'email', 'inviteId', 'createdAt', 'privacyAcceptedAt'])
+        && request.resource.data.keys().hasAll(['role', 'displayName', 'email', 'inviteId', 'createdAt', 'privacyAcceptedAt'])
+        // Consentimiento RGPD: se registra la fecha en que aceptó la política de privacidad.
+        && request.resource.data.privacyAcceptedAt == request.time
         && request.resource.data.role == 'client'
         && isStr(request.resource.data.displayName, 1, 80)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time
-        && isStr(request.resource.data.inviteId, 24, 64)
+        && isStr(request.resource.data.inviteId, 12, 64)
         && inviteClaimedBy(request.resource.data.inviteId);
 
       allow update, delete: if false;
@@ -94,7 +96,7 @@ service cloud.firestore {
       allow list: if isTrainer() && resource.data.trainerId == uid();
 
       allow create: if isTrainer()
-        && code.size() >= 24 && code.size() <= 64
+        && code.size() >= 12 && code.size() <= 64
         && request.resource.data.keys().hasOnly(['trainerId', 'email', 'displayName', 'status', 'createdAt', 'expiresAt'])
         && request.resource.data.keys().hasAll(['trainerId', 'email', 'displayName', 'status', 'createdAt', 'expiresAt'])
         && request.resource.data.trainerId == uid()

@@ -78,3 +78,17 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - `AppShell` común: barra lateral en ordenador y barra inferior en móvil para entrenador **y** cliente (antes el cliente no tenía barra lateral).
 - Comprobado con Playwright (móvil iPhone 13 y ordenador 1440 px): bienvenida, crear cuenta (enlace válido e inválido), login, panel, clientes, alta de cliente pegando el enlace, cerrar sesión. Repetido el flujo de entrenamiento sin conexión: sigue funcionando.
 - Pendiente para el paso 2: acceso con Google (necesita activarlo en la consola) y código corto de vinculación.
+
+## 29/11/2026 · Evolución, paso 2: acceso con Google, código de vinculación y RGPD
+
+- **Google:** botón «Continuar con Google» en bienvenida, login y registro. Ventana emergente y, si el navegador la bloquea, redirección.
+  Entrar con Google no da acceso: sin perfil, la app pide el código de vinculación.
+- **Código de vinculación** de 12 caracteres sin letras confundibles (ABCD-EFGH-2345). Sirve una vez, solo para el email
+  invitado y caduca en 7 días. Se acepta escrito en minúsculas, con o sin guiones, o pegando el enlace. Los enlaces antiguos siguen valiendo.
+- **Email distinto:** si alguien entra con Google con otro email, se le explica y puede cerrar sesión.
+- **Consentimiento RGPD** obligatorio al darse de alta (casilla + fecha `privacyAcceptedAt` exigida por las reglas).
+- **Política de privacidad** en `/privacidad` (texto base). Faltan los datos del responsable en `src/brand/legal.ts`.
+- Reglas: invitaciones con código de 12 a 64 caracteres; el usuario cliente debe incluir `privacyAcceptedAt`. 40 pruebas OK (3 nuevas).
+- E2E con emuladores: Google (credencial de prueba del emulador), vincular con código en minúsculas, consentimiento obligatorio,
+  volver a entrar con Google, email que no coincide. La ventana real de Google no se puede abrir en este entorno: hay que probarla en el móvil.
+- **Para activarlo en producción:** Firebase > Authentication > Método de acceso > Google > Habilitar.

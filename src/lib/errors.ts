@@ -18,6 +18,12 @@ export function errorMessage(error: unknown): string {
       case 'auth/network-request-failed':
       case 'unavailable':
         return 'No hay conexión. Comprueba tu cobertura y vuelve a intentarlo.'
+      case 'auth/account-exists-with-different-credential':
+        return 'Ya tienes una cuenta con ese email. Entra con tu email y contraseña.'
+      case 'auth/operation-not-allowed':
+        return 'Este método de acceso aún no está activado. Usa tu email y contraseña.'
+      case 'auth/unauthorized-domain':
+        return 'Este dominio no está autorizado para entrar con Google.'
       case 'permission-denied':
         return 'No tienes permiso para hacer esto.'
       default:

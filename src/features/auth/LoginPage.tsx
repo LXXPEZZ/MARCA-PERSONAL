@@ -7,6 +7,7 @@ import { errorMessage } from '../../lib/errors'
 import { auth } from '../../lib/firebase'
 import { normalizeEmail } from '../../lib/invites'
 import { AuthShell } from './AuthShell'
+import { GoogleButton, OrDivider } from './GoogleButton'
 
 export function LoginPage() {
   const [email, setEmail] = useState('')
@@ -45,6 +46,8 @@ export function LoginPage() {
 
   return (
     <AuthShell title="Inicia sesión" subtitle="Accede a tus entrenamientos y a tu progreso.">
+      <GoogleButton />
+      <OrDivider />
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field
           label="Email"

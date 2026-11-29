@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { Icon } from '../../components/ui/Icon'
+import { SHORT_CODE_LENGTH, formatCode, parseInviteInput } from '../../lib/invites'
 
 /** Muestra el enlace con botones para copiarlo o enviarlo por WhatsApp. */
 export function ShareInvite({ link, name, compact }: { link: string; name: string; compact?: boolean }) {
   const [copied, setCopied] = useState(false)
-  const message = `Hola ${name}, te invito a ALM Performance para seguir tus entrenamientos. Crea tu cuenta aquí: ${link}`
+  const code = parseInviteInput(link)
+  const shortCode = code.length === SHORT_CODE_LENGTH ? formatCode(code) : null
+  const message = shortCode
+    ? `Hola ${name}, te invito a ALM Performance para seguir tus entrenamientos. Crea tu cuenta aquí: ${link} (tu código de vinculación es ${shortCode})`
+    : `Hola ${name}, te invito a ALM Performance para seguir tus entrenamientos. Crea tu cuenta aquí: ${link}`
 
   async function copy() {
     try {
@@ -18,6 +23,14 @@ export function ShareInvite({ link, name, compact }: { link: string; name: strin
 
   return (
     <div className="flex flex-col gap-3">
+      {shortCode && (
+        <div className={compact ? 'text-sm' : 'flex flex-col gap-1'}>
+          {!compact && <span className="text-xs text-faint">Código de vinculación</span>}
+          <span className={`tabular font-display font-bold tracking-[0.12em] ${compact ? 'text-muted' : 'text-2xl'}`} aria-label="Código de vinculación">
+            {shortCode}
+          </span>
+        </div>
+      )}
       {!compact && (
         <code className="block select-all break-all rounded-xl border border-line bg-surface px-4 py-3 text-xs text-muted">{link}</code>
       )}
