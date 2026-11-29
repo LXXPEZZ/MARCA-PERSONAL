@@ -28,8 +28,8 @@
 
   /* Movimiento: suave y corto. Se desactiva si el sistema pide menos animación. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-enter: enter 420ms var(--ease-out-soft) both;
-  --animate-fade: fade 300ms ease-out both;
+  --animate-enter: enter 420ms var(--ease-out-soft) backwards;
+  --animate-fade: fade 300ms ease-out backwards;
 
   @keyframes enter {
     from {
