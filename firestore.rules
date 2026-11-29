@@ -386,8 +386,15 @@ service cloud.firestore {
         // El entrenador edita la ficha de sus clientes, sin poder cambiar a quién pertenece.
         (isTrainer()
           && resource.data.trainerId == uid()
-          && changed().hasOnly(['displayName', 'status', 'goals', 'equipment', 'timezone', 'startDate', 'sex', 'birthDate', 'updatedAt'])
+          && changed().hasOnly(['displayName', 'status', 'goals', 'equipment', 'timezone', 'startDate', 'sex', 'birthDate',
+            'phone', 'level', 'availability', 'sportsHistory', 'injuries', 'updatedAt'])
           && request.resource.data.get('sex', '') in ['', 'male', 'female']
+          && isStr(request.resource.data.get('phone', ''), 0, 30)
+          && request.resource.data.get('phone', '').matches('^[0-9+() .-]*$')
+          && request.resource.data.get('level', '') in ['', 'beginner', 'intermediate', 'advanced', 'competitive']
+          && isStr(request.resource.data.get('availability', ''), 0, 1000)
+          && isStr(request.resource.data.get('sportsHistory', ''), 0, 2000)
+          && isStr(request.resource.data.get('injuries', ''), 0, 2000)
           && isDateStr(request.resource.data.get('birthDate', ''), true)
           && request.resource.data.status in ['active', 'disabled', 'archived']
           && isStr(request.resource.data.displayName, 1, 80)
@@ -405,6 +412,22 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time);
 
       // Nunca se borran fichas: se archivan, para no perder el historial.
+      allow delete: if false;
+    }
+
+    // ---------- Notas privadas del entrenador ----------
+    // clientPrivate/{clientId}: observaciones que solo ve el entrenador de ese cliente. El cliente no puede leerlas.
+
+    match /clientPrivate/{clientId} {
+      allow get: if ownsClient(clientId) && (resource == null || resource.data.trainerId == uid());
+      allow list: if false;
+      allow create, update: if ownsClient(clientId)
+        && (resource == null || resource.data.trainerId == uid())
+        && request.resource.data.keys().hasOnly(['trainerId', 'notes', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['trainerId', 'notes', 'updatedAt'])
+        && request.resource.data.trainerId == uid()
+        && isStr(request.resource.data.notes, 0, 5000)
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
   }
