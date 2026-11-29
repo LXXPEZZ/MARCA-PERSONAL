@@ -1,0 +1,179 @@
+rules_version = '2';
+
+// Reglas de seguridad de ALM Performance.
+// Todo lo que no se permite aquí está prohibido. Ocultar botones en la app no protege nada:
+// la protección real está en estas reglas, que Firebase comprueba en cada lectura y escritura.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Utilidades ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function docPath(collection, id) {
+      return /databases/$(database)/documents/$(collection)/$(id);
+    }
+
+    function isTrainer() {
+      return signedIn()
+        && exists(docPath('users', uid()))
+        && get(docPath('users', uid())).data.role == 'trainer';
+    }
+
+    function isStr(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isEmail(value) {
+      return isStr(value, 3, 254)
+        && value == value.lower()
+        && value.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    // ---------- Usuarios ----------
+    // users/{uid}: rol (trainer o client), nombre y email.
+    // La cuenta de entrenador se marca a mano desde la consola de Firebase (las reglas no la permiten).
+    // Un cliente solo puede crear su documento al canjear una invitación válida en la misma operación.
+
+    function inviteClaimedBy(code) {
+      let invite = getAfter(docPath('invites', code)).data;
+      return invite.status == 'used' && invite.usedBy == uid();
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn()
+        && (userId == uid()
+          || (isTrainer()
+            && exists(docPath('clients', userId))
+            && get(docPath('clients', userId)).data.trainerId == uid()));
+
+      allow list: if false;
+
+      allow create: if signedIn()
+        && userId == uid()
+        && request.resource.data.keys().hasOnly(['role', 'displayName', 'email', 'inviteId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['role', 'displayName', 'email', 'inviteId', 'createdAt'])
+        && request.resource.data.role == 'client'
+        && isStr(request.resource.data.displayName, 1, 80)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && isStr(request.resource.data.inviteId, 24, 64)
+        && inviteClaimedBy(request.resource.data.inviteId);
+
+      allow update, delete: if false;
+    }
+
+    // ---------- Invitaciones ----------
+    // invites/{codigo}: el código es largo y aleatorio; conocerlo es lo que permite registrarse.
+    // Por eso se puede leer un código concreto sin sesión, pero no listar los códigos.
+
+    match /invites/{code} {
+      allow get: if true;
+
+      allow list: if isTrainer() && resource.data.trainerId == uid();
+
+      allow create: if isTrainer()
+        && code.size() >= 24 && code.size() <= 64
+        && request.resource.data.keys().hasOnly(['trainerId', 'email', 'displayName', 'status', 'createdAt', 'expiresAt'])
+        && request.resource.data.keys().hasAll(['trainerId', 'email', 'displayName', 'status', 'createdAt', 'expiresAt'])
+        && request.resource.data.trainerId == uid()
+        && isEmail(request.resource.data.email)
+        && isStr(request.resource.data.displayName, 1, 80)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(15, 'd');
+
+      allow update: if
+        // El entrenador anula una invitación pendiente.
+        (isTrainer()
+          && resource.data.trainerId == uid()
+          && resource.data.status == 'pending'
+          && changed().hasOnly(['status'])
+          && request.resource.data.status == 'revoked')
+        ||
+        // El cliente canjea la invitación al crear su cuenta, en la misma operación que crea
+        // su usuario y su ficha. Debe ser una cuenta nueva con el mismo email invitado.
+        (signedIn()
+          && resource.data.status == 'pending'
+          && resource.data.expiresAt > request.time
+          && resource.data.email == request.auth.token.email
+          && !exists(docPath('users', uid()))
+          && changed().hasOnly(['status', 'usedBy', 'usedAt'])
+          && request.resource.data.status == 'used'
+          && request.resource.data.usedBy == uid()
+          && request.resource.data.usedAt == request.time
+          && existsAfter(docPath('users', uid()))
+          && existsAfter(docPath('clients', uid())));
+
+      allow delete: if false;
+    }
+
+    // ---------- Fichas de cliente ----------
+    // clients/{uid del cliente}: ficha que gestiona el entrenador.
+
+    function validClientCreate(data) {
+      let user = getAfter(docPath('users', uid())).data;
+      let invite = getAfter(docPath('invites', user.inviteId)).data;
+      return invite.status == 'used'
+        && invite.usedBy == uid()
+        && data.trainerId == invite.trainerId
+        && data.displayName == invite.displayName
+        && data.email == request.auth.token.email
+        && data.status == 'active'
+        && data.startDate == request.time
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && data.goals == ''
+        && data.equipment == ''
+        && isStr(data.timezone, 1, 64);
+    }
+
+    match /clients/{clientId} {
+      allow get: if signedIn()
+        && (clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow list: if isTrainer() && resource.data.trainerId == uid();
+
+      allow create: if signedIn()
+        && clientId == uid()
+        && request.resource.data.keys().hasOnly(['trainerId', 'displayName', 'email', 'status', 'startDate', 'goals', 'equipment', 'timezone', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['trainerId', 'displayName', 'email', 'status', 'startDate', 'goals', 'equipment', 'timezone', 'createdAt', 'updatedAt'])
+        && validClientCreate(request.resource.data);
+
+      allow update: if
+        // El entrenador edita la ficha de sus clientes, sin poder cambiar a quién pertenece.
+        (isTrainer()
+          && resource.data.trainerId == uid()
+          && changed().hasOnly(['displayName', 'status', 'goals', 'equipment', 'timezone', 'startDate', 'updatedAt'])
+          && request.resource.data.status in ['active', 'disabled', 'archived']
+          && isStr(request.resource.data.displayName, 1, 80)
+          && isStr(request.resource.data.goals, 0, 2000)
+          && isStr(request.resource.data.equipment, 0, 1000)
+          && isStr(request.resource.data.timezone, 1, 64)
+          && request.resource.data.startDate is timestamp
+          && request.resource.data.updatedAt == request.time)
+        ||
+        // El cliente solo puede actualizar su zona horaria.
+        (signedIn()
+          && clientId == uid()
+          && changed().hasOnly(['timezone', 'updatedAt'])
+          && isStr(request.resource.data.timezone, 1, 64)
+          && request.resource.data.updatedAt == request.time);
+
+      // Nunca se borran fichas: se archivan, para no perder el historial.
+      allow delete: if false;
+    }
+  }
+}

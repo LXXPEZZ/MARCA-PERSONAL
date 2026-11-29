@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+/* Sistema de diseño de ALM Performance: modo oscuro, acento azul cobalto. */
+@theme {
+  --color-bg: #0a0a0b;
+  --color-surface: #111113;
+  --color-card: #18181b;
+  --color-raised: #202024;
+  --color-line: #26262b;
+  --color-fg: #f4f4f5;
+  --color-muted: #a1a1aa;
+  --color-faint: #8a8a93;
+
+  /* Azul cobalto: --color-accent para texto y detalles sobre fondo oscuro,
+     --color-accent-strong para rellenos con texto blanco (contraste AA). */
+  --color-accent: #4f7cff;
+  --color-accent-strong: #3d6bf5;
+  --color-accent-soft: rgb(79 124 255 / 0.14);
+
+  --color-success: #3dd68c;
+  --color-warning: #f5b841;
+  --color-danger: #ff6b6b;
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

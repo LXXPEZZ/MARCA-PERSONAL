@@ -1,0 +1,14 @@
+import horizontal from '../../brand/logo-horizontal.svg'
+import symbol from '../../brand/logo-simbolo.svg'
+import { BRAND_NAME } from '../../brand/brand'
+
+export function Logo({ variant = 'horizontal', className = '' }: { variant?: 'horizontal' | 'symbol'; className?: string }) {
+  return (
+    <img
+      src={variant === 'horizontal' ? horizontal : symbol}
+      alt={BRAND_NAME}
+      className={`select-none ${className}`}
+      draggable={false}
+    />
+  )
+}
