@@ -26,13 +26,14 @@ export interface ExportFile {
 
 /** Copia de todo lo del entrenador: clientes, invitaciones, ejercicios, entrenamientos y mediciones. */
 export async function exportTrainerData(db: Firestore, trainerId: string): Promise<ExportFile> {
-  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests] = await Promise.all([
+  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests] = await Promise.all([
     collect(db, 'clients', 'trainerId', trainerId),
     collect(db, 'invites', 'trainerId', trainerId),
     collect(db, 'clientExercises', 'trainerId', trainerId),
     collect(db, 'sessions', 'trainerId', trainerId),
     collect(db, 'bodyMeasurements', 'trainerId', trainerId),
     collect(db, 'jumpTests', 'trainerId', trainerId),
+    collect(db, 'velocityTests', 'trainerId', trainerId),
   ])
   return {
     app: 'ALM Performance',
@@ -40,19 +41,20 @@ export async function exportTrainerData(db: Firestore, trainerId: string): Promi
     exportedAt: new Date().toISOString(),
     scope: 'trainer',
     ownerId: trainerId,
-    collections: { clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests },
+    collections: { clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
   }
 }
 
 /** Copia de los datos del propio cliente (derecho de portabilidad del RGPD). */
 export async function exportClientData(db: Firestore, clientId: string): Promise<ExportFile> {
-  const [user, client, clientExercises, sessions, bodyMeasurements, jumpTests] = await Promise.all([
+  const [user, client, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests] = await Promise.all([
     getDoc(doc(db, 'users', clientId)),
     getDoc(doc(db, 'clients', clientId)),
     collect(db, 'clientExercises', 'clientId', clientId),
     collect(db, 'sessions', 'clientId', clientId),
     collect(db, 'bodyMeasurements', 'clientId', clientId),
     collect(db, 'jumpTests', 'clientId', clientId),
+    collect(db, 'velocityTests', 'clientId', clientId),
   ])
   const one = (s: typeof user) => (s.exists() ? [{ id: s.id, ...(toPlain(s.data()) as Record<string, unknown>) }] : [])
   return {
@@ -61,7 +63,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
     exportedAt: new Date().toISOString(),
     scope: 'client',
     ownerId: clientId,
-    collections: { users: one(user), clients: one(client), clientExercises, sessions, bodyMeasurements, jumpTests },
+    collections: { users: one(user), clients: one(client), clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
   }
 }
 
