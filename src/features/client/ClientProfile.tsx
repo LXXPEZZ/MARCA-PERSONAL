@@ -4,6 +4,7 @@ import { formatDate } from '../../lib/dates'
 import { logout, useClient } from '../auth/AuthProvider'
 import { ExportCard } from '../backup/ExportCard'
 import { MyMeasurements } from '../measurements/MyMeasurements'
+import { JumpSection } from '../jump/JumpSection'
 
 export function ClientProfile() {
   const { user, profile, client } = useClient()
@@ -27,6 +28,7 @@ export function ClientProfile() {
         </Card>
       )}
       {client && <MyMeasurements clientId={user.uid} client={client} />}
+      {client && <JumpSection clientId={user.uid} trainerId={client.trainerId} viewerId={user.uid} role="client" clientName={profile.displayName} />}
       <ExportCard scope="client" uid={user.uid} />
       <Button variant="secondary" size="lg" block onClick={() => logout()}>
         Cerrar sesión

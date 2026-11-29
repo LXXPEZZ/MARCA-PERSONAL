@@ -1,5 +1,6 @@
 import type { Timestamp } from 'firebase/firestore'
 import type { Sex, Skinfolds } from './bodycomp'
+import type { JumpType } from './jump'
 
 export type Role = 'trainer' | 'client'
 
@@ -124,4 +125,21 @@ export interface SessionDoc {
   startedAt: Timestamp
   finishedAt: Timestamp | null
   updatedAt: Timestamp
+}
+
+/** jumpTests/{id}: un salto medido con la cámara. El vídeo nunca se sube: se analiza en el móvil. */
+export interface JumpTestDoc {
+  trainerId: string
+  clientId: string
+  /** uid de quien lo registró (entrenador o cliente). */
+  createdBy: string
+  /** AAAA-MM-DD */
+  date: string
+  type: JumpType
+  flightTimeMs: number
+  heightCm: number
+  /** Fotogramas por segundo con los que se grabó (no los de reproducción). */
+  captureFps: number
+  notes: string
+  createdAt: Timestamp
 }
