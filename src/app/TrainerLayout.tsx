@@ -5,6 +5,7 @@ import { AppShell, type NavItem } from './AppShell'
 const nav: NavItem[] = [
   { to: '/entrenador', label: 'Panel', icon: 'home', end: true },
   { to: '/entrenador/clientes', label: 'Clientes', icon: 'users' },
+  { to: '/entrenador/rutinas', label: 'Rutinas', icon: 'clipboard' },
   { to: '/entrenador/ejercicios', label: 'Ejercicios', icon: 'dumbbell' },
 ]
 

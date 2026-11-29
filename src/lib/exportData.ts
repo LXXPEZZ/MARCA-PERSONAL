@@ -24,9 +24,9 @@ export interface ExportFile {
   collections: Record<string, Record<string, unknown>[]>
 }
 
-/** Copia de todo lo del entrenador: clientes, invitaciones, ejercicios, entrenamientos y mediciones. */
+/** Copia de todo lo del entrenador: clientes, invitaciones, biblioteca, rutinas, ejercicios, entrenamientos y mediciones. */
 export async function exportTrainerData(db: Firestore, trainerId: string): Promise<ExportFile> {
-  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests] = await Promise.all([
+  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, exerciseLibrary, programs, programChanges] = await Promise.all([
     collect(db, 'clients', 'trainerId', trainerId),
     collect(db, 'invites', 'trainerId', trainerId),
     collect(db, 'clientExercises', 'trainerId', trainerId),
@@ -34,6 +34,9 @@ export async function exportTrainerData(db: Firestore, trainerId: string): Promi
     collect(db, 'bodyMeasurements', 'trainerId', trainerId),
     collect(db, 'jumpTests', 'trainerId', trainerId),
     collect(db, 'velocityTests', 'trainerId', trainerId),
+    collect(db, 'exerciseLibrary', 'trainerId', trainerId),
+    collect(db, 'programs', 'trainerId', trainerId),
+    collect(db, 'programChanges', 'trainerId', trainerId),
   ])
   // Las notas privadas no se pueden listar (por seguridad): se piden una a una por cliente.
   const privateSnaps = await Promise.all(clients.map((c) => getDoc(doc(db, 'clientPrivate', c.id)).catch(() => null)))
@@ -46,13 +49,13 @@ export async function exportTrainerData(db: Firestore, trainerId: string): Promi
     exportedAt: new Date().toISOString(),
     scope: 'trainer',
     ownerId: trainerId,
-    collections: { clients, clientPrivate, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
+    collections: { clients, clientPrivate, invites, exerciseLibrary, programs, programChanges, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
   }
 }
 
 /** Copia de los datos del propio cliente (derecho de portabilidad del RGPD). */
 export async function exportClientData(db: Firestore, clientId: string): Promise<ExportFile> {
-  const [user, client, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests] = await Promise.all([
+  const [user, client, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, programs] = await Promise.all([
     getDoc(doc(db, 'users', clientId)),
     getDoc(doc(db, 'clients', clientId)),
     collect(db, 'clientExercises', 'clientId', clientId),
@@ -60,6 +63,10 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
     collect(db, 'bodyMeasurements', 'clientId', clientId),
     collect(db, 'jumpTests', 'clientId', clientId),
     collect(db, 'velocityTests', 'clientId', clientId),
+    // Las reglas solo dejan al cliente leer sus rutinas activas.
+    getDocs(query(collection(db, 'programs'), where('clientId', '==', clientId), where('status', '==', 'active'))).then((snap) =>
+      snap.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) })),
+    ),
   ])
   const one = (s: typeof user) => (s.exists() ? [{ id: s.id, ...(toPlain(s.data()) as Record<string, unknown>) }] : [])
   return {
@@ -68,7 +75,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
     exportedAt: new Date().toISOString(),
     scope: 'client',
     ownerId: clientId,
-    collections: { users: one(user), clients: one(client), clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
+    collections: { users: one(user), clients: one(client), programs, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests },
   }
 }
 

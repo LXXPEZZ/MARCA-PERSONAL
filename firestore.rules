@@ -234,17 +234,22 @@ service cloud.firestore {
     }
 
     function validSessionBody(data) {
-      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt'])
+      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt', 'title'])
         && data.keys().hasAll(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt'])
         && data.exercises is list
         && data.exercises.size() >= 1
         && data.exercises.size() <= 40
         && isStr(data.notes, 0, 2000)
+        && (!('title' in data) || isStr(data.title, 0, 120))
         && data.updatedAt == request.time;
     }
 
     match /sessions/{sessionId} {
-      allow get, list: if signedIn()
+      // Leer una sesión que aún no existe en el servidor no revela nada; se permite para que la pantalla de
+      // entrenamiento pueda escuchar la sesión recién creada antes de que llegue al servidor.
+      allow get: if signedIn()
+        && (resource == null || resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+      allow list: if signedIn()
         && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
 
       allow create: if signedIn()
@@ -471,6 +476,57 @@ service cloud.firestore {
         && isStr(request.resource.data.notes, 0, 5000)
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // ---------- Rutinas ----------
+    // programs/{id}: una rutina entera (semanas → días → bloques → ejercicios) en un documento.
+    // Sin cliente es una plantilla. El cliente solo ve sus rutinas activas y no puede cambiarlas.
+    // Las reglas no pueden recorrer cada ejercicio: se valida la forma general y el tamaño
+    // (Firestore ya limita cada documento a 1 MiB).
+
+    function validProgram(data) {
+      return data.keys().hasOnly(['trainerId', 'clientId', 'name', 'goal', 'notes', 'status', 'startDate', 'weeks', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'clientId', 'name', 'goal', 'notes', 'status', 'startDate', 'weeks', 'createdAt', 'updatedAt'])
+        && data.trainerId == uid()
+        && (data.clientId == '' || ownsClient(data.clientId))
+        && isStr(data.name, 1, 80)
+        && isStr(data.goal, 0, 500)
+        && isStr(data.notes, 0, 2000)
+        && data.status in ['draft', 'active', 'archived']
+        && isDateStr(data.startDate, true)
+        && data.weeks is list && data.weeks.size() >= 1 && data.weeks.size() <= 24
+        && data.updatedAt == request.time;
+    }
+
+    match /programs/{programId} {
+      allow get, list: if signedIn()
+        && ((isTrainer() && resource.data.trainerId == uid())
+          || (resource.data.clientId == uid() && resource.data.status == 'active'));
+      allow create: if isTrainer()
+        && validProgram(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isTrainer()
+        && resource.data.trainerId == uid()
+        && validProgram(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
+    // programChanges/{id}: historial de cambios de cada rutina. Se escribe junto con la rutina y no se puede editar.
+    match /programChanges/{changeId} {
+      allow get, list: if isTrainer() && resource.data.trainerId == uid();
+      allow create: if isTrainer()
+        && request.resource.data.keys().hasOnly(['trainerId', 'programId', 'summary', 'at'])
+        && request.resource.data.keys().hasAll(['trainerId', 'programId', 'summary', 'at'])
+        && request.resource.data.trainerId == uid()
+        && isStr(request.resource.data.programId, 1, 64)
+        && existsAfter(docPath('programs', request.resource.data.programId))
+        && getAfter(docPath('programs', request.resource.data.programId)).data.trainerId == uid()
+        && request.resource.data.summary is list
+        && request.resource.data.summary.size() >= 1 && request.resource.data.summary.size() <= 50
+        && request.resource.data.at == request.time;
+      allow update: if false;
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
     }
   }
 }

@@ -11,6 +11,7 @@ import { errorMessage } from '../../lib/errors'
 import type { ClientStatus } from '../../lib/types'
 import { useTrainer } from '../auth/AuthProvider'
 import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
+import { ClientProgramsCard } from '../programs/ClientProgramsCard'
 import { SessionsPanel } from '../workout/SessionsPanel'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
 import { JumpSection } from '../jump/JumpSection'
@@ -226,6 +227,7 @@ export function ClientDetailPage() {
         </div>
       </div>
 
+      <ClientProgramsCard trainerId={user.uid} clientId={client.id} clientName={client.displayName.split(' ')[0]} />
       <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
       <MeasurementsPanel client={client} trainerId={user.uid} />
       <JumpSection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" clientName={client.displayName.split(' ')[0]} />

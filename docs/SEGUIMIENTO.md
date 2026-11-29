@@ -113,3 +113,22 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   Se puede seguir escribiendo un ejercicio a mano.
 - Colección `exerciseLibrary` solo para su entrenador; listas validadas en las reglas. 46 pruebas OK (4 nuevas).
 - E2E: importar 2, crear uno completo, filtrar por zona y músculo, añadir desde la ficha. Sin errores.
+
+## 29/11/2026 · Evolución, paso 5: constructor de rutinas
+
+- Nueva sección **Rutinas**: rutinas de clientes y **plantillas** (rutina sin cliente). Una rutina = un documento `programs/{id}`
+  con semanas → días → bloques → ejercicios, para gastar una sola lectura al abrirla y una escritura al guardar.
+- **Bloques:** ejercicio suelto, superserie, biserie, triserie, serie gigante, circuito, EMOM, AMRAP, calentamiento y vuelta a la calma,
+  con vueltas y descanso. Ejercicios numerados A, B1, B2…
+- **Parámetros por ejercicio:** series, repeticiones, carga, RIR, RPE, descanso, tempo, duración, distancia, velocidad, método
+  (drop set, rest-pause, cluster, pirámide…), indicaciones y notas. Se eligen desde la biblioteca o se escriben a mano.
+- **Duplicar** semanas, días, bloques y rutinas; ordenar con flechas; **asignar una copia** a otro cliente; **guardar como plantilla**.
+- Se edita en borrador y se guarda con un botón (barra fija «Cambios sin guardar»). Si sales sin guardar, la app avisa.
+- **Historial de cambios** (`programChanges`): cada guardado apunta qué cambió («Semana 2 · Día A: Sentadilla (4 × 5 · 105 kg)»).
+- **Cliente:** en Hoy ve su rutina activa, la semana que le toca según la fecha de inicio y un botón «Empezar» por día.
+  El modo entrenamiento copia el día (con carga, RIR, tempo…) y guarda el título en el historial. Los ejercicios sueltos siguen funcionando.
+- La ficha del cliente muestra sus rutinas y permite crear una o asignar una plantilla.
+- «Exportar todo» incluye biblioteca, rutinas e historial.
+- Arreglos: la animación de entrada dejaba un `transform` que rompía las barras fijas (temporizador de descanso); y al empezar un
+  entrenamiento con conexión, la pantalla podía decir «No encontramos este entrenamiento» si la lectura llegaba antes que la escritura.
+- Reglas: `programs` (el cliente solo lee sus rutinas activas, no puede cambiarlas) y `programChanges`. 51 pruebas OK (5 nuevas).

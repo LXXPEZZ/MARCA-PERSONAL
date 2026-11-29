@@ -42,16 +42,21 @@ export function buildSessionExercises(exercises: WithId<ClientExerciseDoc>[]): S
  */
 export function startSession(
   db: Firestore,
-  params: { clientId: string; trainerId: string; exercises: WithId<ClientExerciseDoc>[] },
+  params: { clientId: string; trainerId: string; exercises: WithId<ClientExerciseDoc>[] | SessionExercise[]; title?: string },
   onError: (err: unknown) => void,
 ): string {
   const ref = doc(collection(db, 'sessions'))
+  const exercises =
+    params.exercises.length && 'planned' in params.exercises[0]
+      ? (params.exercises as SessionExercise[])
+      : buildSessionExercises(params.exercises as WithId<ClientExerciseDoc>[])
   setDoc(ref, {
     trainerId: params.trainerId,
     clientId: params.clientId,
     status: 'in_progress',
-    exercises: buildSessionExercises(params.exercises),
+    exercises,
     notes: '',
+    ...(params.title ? { title: params.title.slice(0, 120) } : {}),
     startedAt: serverTimestamp(),
     finishedAt: null,
     updatedAt: serverTimestamp(),

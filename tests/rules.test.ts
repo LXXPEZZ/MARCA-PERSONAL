@@ -32,7 +32,8 @@ import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMet
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
-import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
+import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
+import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 
 let env: RulesTestEnvironment
@@ -758,5 +759,93 @@ describe('biblioteca de ejercicios', () => {
     expect(filterLibrary(list, { search: '', region: '', muscle: 'chest', goal: 'strength' }).map((e) => e.name)).toEqual(['Press banca'])
     const used = [{ name: 'hip  THRUST' }, { name: 'Remo' }, { name: 'remo' }].map((e, i) => ({ id: String(i), ...e })) as never[]
     expect(missingFromLibrary(used, list).map((e: { name: string }) => e.name)).toEqual(['Remo'])
+  })
+})
+
+describe('rutinas', () => {
+  const LAURA = db.bind(null, 'laura', 'laura@test.com')
+  function sample(clientId = ''): ProgramInput {
+    const p = emptyProgram(clientId)
+    p.name = 'Fuerza base'
+    const block = emptyBlock('superset')
+    block.rounds = '3'
+    block.exercises.push(emptyExercise({ name: 'Press banca', sets: '4', reps: '6', load: '80 kg', rir: '2', rest: '2 min' }))
+    block.exercises.push(emptyExercise({ name: 'Remo con barra', sets: '4', reps: '8' }))
+    p.weeks[0].days[0].blocks.push(block)
+    return p
+  }
+  async function withClient() {
+    const code = generateInviteCode()
+    await register('laura', 'laura@test.com', code, await seedInvite(code))
+  }
+
+  it('el entrenador crea, edita y borra sus rutinas; guarda historial', async () => {
+    await withClient()
+    const p = sample('laura')
+    const id = await saveProgram(db(TRAINER), TRAINER, null, p, null)
+    const next = structuredClone(p)
+    next.weeks[0].days[0].blocks[0].exercises[0].load = '82,5 kg'
+    await assertSucceeds(saveProgram(db(TRAINER), TRAINER, id, next, p))
+    const changes = await getDocs(query(collection(db(TRAINER), 'programChanges'), where('trainerId', '==', TRAINER), where('programId', '==', id)))
+    expect(changes.size).toBe(2)
+    await assertFails(saveProgram(db(OTHER_TRAINER), OTHER_TRAINER, id, next, p))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'programs', id)))
+    await assertSucceeds(deleteProgram(db(TRAINER), TRAINER, id))
+  })
+
+  it('el cliente solo ve sus rutinas activas y no puede cambiarlas', async () => {
+    await withClient()
+    const draftId = await saveProgram(db(TRAINER), TRAINER, null, sample('laura'), null)
+    const activeId = await saveProgram(db(TRAINER), TRAINER, null, { ...sample('laura'), status: 'active' }, null)
+    const tplId = await saveProgram(db(TRAINER), TRAINER, null, sample(), null)
+    await assertFails(getDoc(doc(LAURA(), 'programs', draftId)))
+    await assertFails(getDoc(doc(LAURA(), 'programs', tplId)))
+    await assertSucceeds(getDoc(doc(LAURA(), 'programs', activeId)))
+    const mine = await assertSucceeds(getDocs(query(collection(LAURA(), 'programs'), where('clientId', '==', 'laura'), where('status', '==', 'active'))))
+    expect(mine.size).toBe(1)
+    await assertFails(getDocs(query(collection(LAURA(), 'programs'), where('clientId', '==', 'laura'))))
+    await assertFails(updateDoc(doc(LAURA(), 'programs', activeId), { name: 'Mía' }))
+    await assertFails(getDocs(query(collection(LAURA(), 'programChanges'), where('trainerId', '==', TRAINER))))
+  })
+
+  it('no se puede asignar a un cliente de otro entrenador ni con datos inválidos', async () => {
+    await withClient()
+    await assertFails(saveProgram(db(OTHER_TRAINER), OTHER_TRAINER, null, sample('laura'), null))
+    await assertFails(saveProgram(db(TRAINER), TRAINER, null, { ...sample(), name: '' }, null))
+    await assertFails(saveProgram(db(TRAINER), TRAINER, null, { ...sample(), status: 'publicada' as never }, null))
+    await assertFails(saveProgram(db(TRAINER), TRAINER, null, { ...sample(), startDate: 'mañana' }, null))
+    await assertFails(saveProgram(db(TRAINER), TRAINER, null, { ...sample(), weeks: [] }, null))
+  })
+
+  it('el cliente empieza un día de su rutina con título y el plan copiado', async () => {
+    await withClient()
+    const p = sample('laura')
+    const exercises = dayToSessionExercises(p.weeks[0].days[0], plannedSetCount, emptySet)
+    expect(exercises.map((e) => e.name)).toEqual(['A1. Press banca', 'A2. Remo con barra'])
+    expect(exercises[0].sets).toHaveLength(4)
+    expect(exercises[0].planned.notes).toContain('RIR 2')
+    expect(exercises[0].planned.notes).toContain('Superserie · 3 vueltas')
+    const ref = doc(collection(LAURA(), 'sessions'))
+    const base = { trainerId: TRAINER, clientId: 'laura', status: 'in_progress', exercises, notes: '', startedAt: serverTimestamp(), finishedAt: null, updatedAt: serverTimestamp() }
+    // Puede escuchar su sesión antes de que exista en el servidor (no revela nada).
+    await assertSucceeds(getDoc(ref))
+    await assertSucceeds(setDoc(ref, { ...base, title: 'Fuerza base · Día 1' }))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'sessions', ref.id)))
+    await assertFails(setDoc(doc(collection(LAURA(), 'sessions')), { ...base, title: 'x'.repeat(200) }))
+  })
+
+  it('describe los cambios y calcula la semana actual', () => {
+    const p = sample('laura')
+    expect(describeChanges(null, p)).toEqual(['Rutina creada'])
+    const next = structuredClone(p)
+    next.weeks.push(cloneWeek(p.weeks[0], 'Semana 2'))
+    next.weeks[0].days[0].blocks[0].exercises.splice(1, 1)
+    const changes = describeChanges(p, next)
+    expect(changes).toContain('Añadida Semana 2')
+    expect(changes).toContain('Semana 1 · Día 1: quitado Remo con barra')
+    expect(currentWeekIndex({ startDate: '2026-11-02', weeks: next.weeks }, new Date(2026, 10, 10))).toBe(1)
+    expect(currentWeekIndex({ startDate: '2026-11-02', weeks: next.weeks }, new Date(2027, 0, 10))).toBe(1)
+    expect(currentWeekIndex({ startDate: '2026-12-02', weeks: next.weeks }, new Date(2026, 10, 10))).toBe(0)
+    expect(prescription(p.weeks[0].days[0].blocks[0].exercises[0])).toBe('4 × 6 · 80 kg · RIR 2 · desc. 2 min')
   })
 })
