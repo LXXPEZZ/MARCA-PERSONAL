@@ -9,6 +9,8 @@ import { Spinner } from '../../components/ui/Spinner'
 import { formatDate } from '../../lib/dates'
 import { errorMessage } from '../../lib/errors'
 import type { ClientStatus } from '../../lib/types'
+import { useTrainer } from '../auth/AuthProvider'
+import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
 import { saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
 import { StatusPill } from './StatusPill'
 
@@ -16,6 +18,7 @@ const TIMEZONES = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/
 
 export function ClientDetailPage() {
   const { clientId = '' } = useParams()
+  const { user } = useTrainer()
   const { data: client, loading, error } = useClientDoc(clientId)
   const [form, setForm] = useState<ClientEdit | null>(null)
   const [saving, setSaving] = useState(false)
@@ -181,6 +184,8 @@ export function ClientDetailPage() {
           </Card>
         </div>
       </div>
+
+      <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
     </div>
   )
 }

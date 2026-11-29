@@ -22,9 +22,9 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addStarterExercises, createExercise, parseVideoUrl, setExerciseArchived } from '../src/lib/exercises'
+import { EMPTY_EXERCISE, addClientExercise, parseVideoUrl, removeClientExercise, swapOrder, updateClientExercise } from '../src/lib/exercises'
 import { claimInvite, generateInviteCode } from '../src/lib/invites'
-import type { InviteDoc } from '../src/lib/types'
+import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 
 let env: RulesTestEnvironment
 
@@ -247,67 +247,81 @@ describe('fichas de cliente', () => {
   })
 })
 
-describe('biblioteca de ejercicios', () => {
-  const input = {
-    name: 'Sentadilla',
-    muscleGroup: 'quads' as const,
-    equipment: 'Barra',
-    instructions: 'Baja controlando.',
-    videoUrl: 'https://youtu.be/abcdefghijk',
+describe('ejercicios de cada cliente', () => {
+  const input = { ...EMPTY_EXERCISE, name: 'Sentadilla goblet', sets: '4', reps: '8-10', rest: '90 s', videoUrl: 'https://youtu.be/abcdefghijk' }
+
+  async function registerClient(uid: string, trainerId = TRAINER) {
+    const code = generateInviteCode()
+    const invite = await seedInvite(code, { email: `${uid}@test.com`, displayName: uid, trainerId })
+    await register(uid, `${uid}@test.com`, code, invite)
   }
 
   function exerciseData(overrides: Record<string, unknown> = {}) {
     return {
       trainerId: TRAINER,
+      clientId: 'laura',
       ...input,
-      archived: false,
+      order: 1,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       ...overrides,
     }
   }
 
-  it('el entrenador crea, edita, archiva y lista sus ejercicios', async () => {
+  it('el entrenador añade, edita, ordena y quita ejercicios de su cliente', async () => {
+    await registerClient('laura')
     const trainerDb = db(TRAINER)
-    const id = await createExercise(trainerDb, TRAINER, input)
-    await assertSucceeds(updateDoc(doc(trainerDb, 'exercises', id), { name: 'Sentadilla trasera', updatedAt: serverTimestamp() }))
-    await assertSucceeds(setExerciseArchived(trainerDb, id, true))
-    const snap = await assertSucceeds(getDocs(query(collection(trainerDb, 'exercises'), where('trainerId', '==', TRAINER))))
-    expect(snap.size).toBe(1)
-    expect(snap.docs[0].data().archived).toBe(true)
+    const a = await addClientExercise(trainerDb, TRAINER, 'laura', input, 1)
+    const b = await addClientExercise(trainerDb, TRAINER, 'laura', { ...input, name: 'Press banca', videoUrl: '' }, 2)
+    await assertSucceeds(updateClientExercise(trainerDb, a, { ...input, reps: '10-12' }))
+    const q = query(collection(trainerDb, 'clientExercises'), where('clientId', '==', 'laura'), where('trainerId', '==', TRAINER))
+    const before = await assertSucceeds(getDocs(q))
+    const docs = before.docs.map((d) => ({ id: d.id, ...(d.data() as ClientExerciseDoc) }))
+    await assertSucceeds(swapOrder(trainerDb, docs[0], docs[1]))
+    await assertSucceeds(removeClientExercise(trainerDb, b))
+    const after = await getDocs(q)
+    expect(after.size).toBe(1)
+    expect(after.docs[0].data().reps).toBe('10-12')
   })
 
-  it('añade los ejercicios básicos sin duplicar', async () => {
-    const trainerDb = db(TRAINER)
-    const added = await addStarterExercises(trainerDb, TRAINER, [])
-    expect(added).toBeGreaterThan(10)
-    const snap = await getDocs(query(collection(trainerDb, 'exercises'), where('trainerId', '==', TRAINER)))
-    const again = await addStarterExercises(trainerDb, TRAINER, snap.docs.map((d) => d.data().name as string))
-    expect(again).toBe(0)
+  it('el cliente ve sus ejercicios pero no los de otro ni puede cambiarlos', async () => {
+    await registerClient('laura')
+    await registerClient('pablo')
+    const id = await addClientExercise(db(TRAINER), TRAINER, 'laura', input, 1)
+    const lauraDb = db('laura', 'laura@test.com')
+    const pabloDb = db('pablo', 'pablo@test.com')
+    const mine = await assertSucceeds(getDocs(query(collection(lauraDb, 'clientExercises'), where('clientId', '==', 'laura'))))
+    expect(mine.size).toBe(1)
+    await assertFails(getDoc(doc(pabloDb, 'clientExercises', id)))
+    await assertFails(getDocs(query(collection(pabloDb, 'clientExercises'), where('clientId', '==', 'laura'))))
+    await assertFails(updateDoc(doc(lauraDb, 'clientExercises', id), { reps: '1', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(lauraDb, 'clientExercises', id)))
+    await assertFails(setDoc(doc(collection(lauraDb, 'clientExercises')), exerciseData({ trainerId: 'laura' })))
+  })
+
+  it('otro entrenador no puede ver ni añadir ejercicios a un cliente que no es suyo', async () => {
+    await registerClient('laura')
+    const id = await addClientExercise(db(TRAINER), TRAINER, 'laura', input, 1)
+    const otherDb = db(OTHER_TRAINER)
+    await assertFails(getDoc(doc(otherDb, 'clientExercises', id)))
+    await assertFails(updateDoc(doc(otherDb, 'clientExercises', id), { reps: '1', updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(otherDb, 'clientExercises', id)))
+    await assertFails(setDoc(doc(collection(otherDb, 'clientExercises')), exerciseData({ trainerId: OTHER_TRAINER })))
+    await assertFails(updateDoc(doc(db(TRAINER), 'clientExercises', id), { clientId: 'pablo', updatedAt: serverTimestamp() }))
   })
 
   it('rechaza datos inválidos', async () => {
+    await registerClient('laura')
     const trainerDb = db(TRAINER)
-    const ref = () => doc(collection(trainerDb, 'exercises'))
+    const ref = () => doc(collection(trainerDb, 'clientExercises'))
     await assertFails(setDoc(ref(), exerciseData({ name: '' })))
-    await assertFails(setDoc(ref(), exerciseData({ muscleGroup: 'orejas' })))
     await assertFails(setDoc(ref(), exerciseData({ videoUrl: 'http://youtu.be/abcdefghijk' })))
     await assertFails(setDoc(ref(), exerciseData({ videoUrl: 'https://ejemplo.com/video' })))
-    await assertFails(setDoc(ref(), exerciseData({ trainerId: OTHER_TRAINER })))
+    await assertFails(setDoc(ref(), exerciseData({ clientId: 'no-existe' })))
+    await assertFails(setDoc(ref(), exerciseData({ order: 'primero' })))
     await assertFails(setDoc(ref(), exerciseData({ extra: 'campo' })))
     await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: '' })))
     await assertSucceeds(setDoc(ref(), exerciseData({ videoUrl: 'https://vimeo.com/123456789/abcdef1234' })))
-  })
-
-  it('otro entrenador o un cliente no pueden ver ni tocar los ejercicios, y nadie los borra', async () => {
-    const id = await createExercise(db(TRAINER), TRAINER, input)
-    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'exercises', id)))
-    await assertFails(updateDoc(doc(db(OTHER_TRAINER), 'exercises', id), { name: 'Mío', updatedAt: serverTimestamp() }))
-    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'exercises'), where('trainerId', '==', TRAINER))))
-    await assertFails(getDoc(doc(db('laura', 'laura@test.com'), 'exercises', id)))
-    await assertFails(setDoc(doc(collection(db('laura', 'laura@test.com'), 'exercises')), exerciseData({ trainerId: 'laura' })))
-    await assertFails(updateDoc(doc(db(TRAINER), 'exercises', id), { trainerId: OTHER_TRAINER, updatedAt: serverTimestamp() }))
-    await assertFails(deleteDoc(doc(db(TRAINER), 'exercises', id)))
   })
 })
 

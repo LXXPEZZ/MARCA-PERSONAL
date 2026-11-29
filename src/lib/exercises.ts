@@ -1,38 +1,25 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   serverTimestamp,
   updateDoc,
   writeBatch,
   type Firestore,
 } from 'firebase/firestore'
-import type { ExerciseDoc, MuscleGroup } from './types'
-
-export const MUSCLE_GROUPS: { value: MuscleGroup; label: string }[] = [
-  { value: 'chest', label: 'Pecho' },
-  { value: 'back', label: 'Espalda' },
-  { value: 'shoulders', label: 'Hombros' },
-  { value: 'arms', label: 'Brazos' },
-  { value: 'quads', label: 'Cuádriceps' },
-  { value: 'posterior', label: 'Glúteo e isquios' },
-  { value: 'core', label: 'Core' },
-  { value: 'fullbody', label: 'Cuerpo completo' },
-  { value: 'cardio', label: 'Cardio' },
-  { value: 'mobility', label: 'Movilidad' },
-]
-
-export function muscleGroupLabel(value: MuscleGroup): string {
-  return MUSCLE_GROUPS.find((g) => g.value === value)?.label ?? value
-}
+import type { ClientExerciseDoc, WithId } from './types'
 
 export interface ExerciseInput {
   name: string
-  muscleGroup: MuscleGroup
-  equipment: string
-  instructions: string
+  sets: string
+  reps: string
+  rest: string
+  notes: string
   videoUrl: string
 }
+
+export const EMPTY_EXERCISE: ExerciseInput = { name: '', sets: '', reps: '', rest: '', notes: '', videoUrl: '' }
 
 export type VideoInfo = { provider: 'youtube' | 'vimeo'; id: string; embedUrl: string }
 
@@ -83,76 +70,77 @@ export function parseVideoUrl(raw: string): VideoInfo | null {
 function clean(input: ExerciseInput) {
   return {
     name: input.name.trim(),
-    muscleGroup: input.muscleGroup,
-    equipment: input.equipment.trim(),
-    instructions: input.instructions.trim(),
+    sets: input.sets.trim(),
+    reps: input.reps.trim(),
+    rest: input.rest.trim(),
+    notes: input.notes.trim(),
     videoUrl: input.videoUrl.trim(),
   }
 }
 
-export async function createExercise(db: Firestore, trainerId: string, input: ExerciseInput): Promise<string> {
-  const ref = await addDoc(collection(db, 'exercises'), {
+/** Añade un ejercicio al final de la lista del cliente. */
+export async function addClientExercise(
+  db: Firestore,
+  trainerId: string,
+  clientId: string,
+  input: ExerciseInput,
+  order: number,
+): Promise<string> {
+  const ref = await addDoc(collection(db, 'clientExercises'), {
     trainerId,
+    clientId,
     ...clean(input),
-    archived: false,
+    order,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
   return ref.id
 }
 
-export function updateExercise(db: Firestore, exercise: ExerciseDoc & { id: string }, input: ExerciseInput) {
-  return updateDoc(doc(db, 'exercises', exercise.id), { ...clean(input), updatedAt: serverTimestamp() })
+export function updateClientExercise(db: Firestore, id: string, input: ExerciseInput) {
+  return updateDoc(doc(db, 'clientExercises', id), { ...clean(input), updatedAt: serverTimestamp() })
 }
 
-export function setExerciseArchived(db: Firestore, id: string, archived: boolean) {
-  return updateDoc(doc(db, 'exercises', id), { archived, updatedAt: serverTimestamp() })
+export function removeClientExercise(db: Firestore, id: string) {
+  return deleteDoc(doc(db, 'clientExercises', id))
 }
 
-/** Ejercicios básicos para no empezar con la biblioteca vacía. El entrenador puede editarlos o archivarlos. */
-export const STARTER_EXERCISES: Omit<ExerciseInput, 'videoUrl'>[] = [
-  { name: 'Sentadilla con barra', muscleGroup: 'quads', equipment: 'Barra y rack', instructions: 'Pies a la anchura de los hombros. Baja controlando hasta romper el paralelo si la movilidad lo permite y sube empujando el suelo.' },
-  { name: 'Sentadilla goblet', muscleGroup: 'quads', equipment: 'Mancuerna o kettlebell', instructions: 'Sujeta el peso pegado al pecho, codos hacia abajo. Tronco erguido durante todo el recorrido.' },
-  { name: 'Prensa de piernas', muscleGroup: 'quads', equipment: 'Máquina de prensa', instructions: 'Zona lumbar apoyada en el respaldo. No bloquees las rodillas arriba.' },
-  { name: 'Zancada búlgara', muscleGroup: 'quads', equipment: 'Banco y mancuernas', instructions: 'Pie trasero apoyado en el banco. Baja en vertical y empuja con la pierna delantera.' },
-  { name: 'Peso muerto rumano', muscleGroup: 'posterior', equipment: 'Barra o mancuernas', instructions: 'Rodillas ligeramente flexionadas. Lleva la cadera atrás con la espalda neutra hasta notar tensión en los isquios.' },
-  { name: 'Hip thrust', muscleGroup: 'posterior', equipment: 'Barra y banco', instructions: 'Espalda alta en el banco. Sube la cadera apretando glúteo, sin arquear la zona lumbar.' },
-  { name: 'Curl femoral', muscleGroup: 'posterior', equipment: 'Máquina', instructions: 'Movimiento controlado, sin despegar la cadera del apoyo.' },
-  { name: 'Press banca', muscleGroup: 'chest', equipment: 'Barra y banco', instructions: 'Escápulas juntas y hacia abajo. Baja la barra a la parte baja del pecho y empuja.' },
-  { name: 'Press inclinado con mancuernas', muscleGroup: 'chest', equipment: 'Mancuernas y banco inclinado', instructions: 'Banco a unos 30°. Codos a unos 45° del tronco.' },
-  { name: 'Flexiones', muscleGroup: 'chest', equipment: 'Peso corporal', instructions: 'Cuerpo en línea recta de cabeza a talones. Pecho cerca del suelo en cada repetición.' },
-  { name: 'Dominadas', muscleGroup: 'back', equipment: 'Barra de dominadas', instructions: 'Desde brazos estirados, sube hasta pasar la barbilla por encima de la barra. Usa banda si hace falta.' },
-  { name: 'Jalón al pecho', muscleGroup: 'back', equipment: 'Polea alta', instructions: 'Pecho alto, lleva la barra a la parte alta del pecho tirando con los codos.' },
-  { name: 'Remo con barra', muscleGroup: 'back', equipment: 'Barra', instructions: 'Tronco inclinado y espalda neutra. Lleva la barra hacia el ombligo.' },
-  { name: 'Remo con mancuerna a una mano', muscleGroup: 'back', equipment: 'Mancuerna y banco', instructions: 'Apoya mano y rodilla en el banco. Tira con el codo hacia la cadera.' },
-  { name: 'Press militar', muscleGroup: 'shoulders', equipment: 'Barra o mancuernas', instructions: 'De pie, glúteo y abdomen activos. Empuja por encima de la cabeza sin arquear la espalda.' },
-  { name: 'Elevaciones laterales', muscleGroup: 'shoulders', equipment: 'Mancuernas', instructions: 'Sube hasta la altura de los hombros con los codos ligeramente flexionados.' },
-  { name: 'Face pull', muscleGroup: 'shoulders', equipment: 'Polea con cuerda', instructions: 'Tira hacia la cara separando las manos y llevando los codos altos.' },
-  { name: 'Curl de bíceps', muscleGroup: 'arms', equipment: 'Mancuernas o barra', instructions: 'Codos pegados al cuerpo. Sin balancear el tronco.' },
-  { name: 'Extensión de tríceps en polea', muscleGroup: 'arms', equipment: 'Polea alta', instructions: 'Codos fijos junto al cuerpo. Extiende del todo abajo.' },
-  { name: 'Plancha frontal', muscleGroup: 'core', equipment: 'Peso corporal', instructions: 'Antebrazos en el suelo, cuerpo recto. Aprieta glúteo y abdomen. Se mide en segundos.' },
-  { name: 'Pallof press', muscleGroup: 'core', equipment: 'Polea o banda', instructions: 'De lado a la polea, empuja las manos al frente sin dejar que el tronco gire.' },
-  { name: 'Kettlebell swing', muscleGroup: 'fullbody', equipment: 'Kettlebell', instructions: 'Movimiento de cadera, no de brazos. La kettlebell sube hasta la altura del pecho.' },
-  { name: 'Bicicleta estática', muscleGroup: 'cardio', equipment: 'Bicicleta', instructions: 'Ritmo según lo indicado (tiempo o intensidad).' },
-  { name: 'Movilidad de cadera 90/90', muscleGroup: 'mobility', equipment: 'Peso corporal', instructions: 'Sentado con ambas piernas a 90°. Cambia de lado de forma lenta y controlada.' },
-]
-
-/** Añade los ejercicios básicos que aún no estén en la biblioteca (por nombre). */
-export async function addStarterExercises(db: Firestore, trainerId: string, existingNames: string[]): Promise<number> {
-  const have = new Set(existingNames.map((n) => n.trim().toLowerCase()))
-  const missing = STARTER_EXERCISES.filter((e) => !have.has(e.name.toLowerCase()))
-  if (missing.length === 0) return 0
+/** Intercambia la posición de dos ejercicios de la lista. */
+export async function swapOrder(db: Firestore, a: WithId<ClientExerciseDoc>, b: WithId<ClientExerciseDoc>) {
   const batch = writeBatch(db)
-  for (const e of missing) {
-    batch.set(doc(collection(db, 'exercises')), {
-      trainerId,
-      ...e,
-      videoUrl: '',
-      archived: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-  }
+  batch.update(doc(db, 'clientExercises', a.id), { order: b.order, updatedAt: serverTimestamp() })
+  batch.update(doc(db, 'clientExercises', b.id), { order: a.order, updatedAt: serverTimestamp() })
   await batch.commit()
-  return missing.length
 }
+
+export function nextOrder(list: Pick<ClientExerciseDoc, 'order'>[]): number {
+  return list.reduce((max, e) => Math.max(max, e.order), 0) + 1
+}
+
+/** Nombres habituales que se sugieren al escribir. El entrenador puede escribir cualquier otro. */
+export const EXERCISE_SUGGESTIONS = [
+  'Sentadilla con barra',
+  'Sentadilla goblet',
+  'Prensa de piernas',
+  'Zancada búlgara',
+  'Peso muerto rumano',
+  'Hip thrust',
+  'Curl femoral',
+  'Press banca',
+  'Press inclinado con mancuernas',
+  'Flexiones',
+  'Dominadas',
+  'Jalón al pecho',
+  'Remo con barra',
+  'Remo con mancuerna a una mano',
+  'Press militar',
+  'Elevaciones laterales',
+  'Face pull',
+  'Curl de bíceps',
+  'Extensión de tríceps en polea',
+  'Plancha frontal',
+  'Pallof press',
+  'Kettlebell swing',
+  'Bicicleta estática',
+  'Movilidad de cadera 90/90',
+]

@@ -120,39 +120,47 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- Biblioteca de ejercicios ----------
-    // exercises/{id}: solo el entrenador que los crea puede verlos y editarlos.
-    // Los clientes no leen la biblioteca: reciben una copia del ejercicio dentro de su entrenamiento asignado.
-    // No se borran (se archivan), para que los entrenamientos antiguos sigan teniendo sentido.
+    // ---------- Ejercicios de cada cliente ----------
+    // clientExercises/{id}: el entrenador añade a cada cliente los ejercicios que quiera, con su vídeo.
+    // El cliente solo puede leer los suyos. Solo su entrenador los crea, edita y quita.
 
-    function validExercise(data) {
-      return data.keys().hasOnly(['trainerId', 'name', 'muscleGroup', 'equipment', 'instructions', 'videoUrl', 'archived', 'createdAt', 'updatedAt'])
-        && data.keys().hasAll(['trainerId', 'name', 'muscleGroup', 'equipment', 'instructions', 'videoUrl', 'archived', 'createdAt', 'updatedAt'])
+    function ownsClient(clientId) {
+      return isTrainer()
+        && exists(docPath('clients', clientId))
+        && get(docPath('clients', clientId)).data.trainerId == uid();
+    }
+
+    function validClientExercise(data) {
+      return data.keys().hasOnly(['trainerId', 'clientId', 'name', 'sets', 'reps', 'rest', 'notes', 'videoUrl', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'clientId', 'name', 'sets', 'reps', 'rest', 'notes', 'videoUrl', 'order', 'createdAt', 'updatedAt'])
         && data.trainerId == uid()
         && isStr(data.name, 1, 80)
-        && data.muscleGroup in ['chest', 'back', 'shoulders', 'arms', 'quads', 'posterior', 'core', 'fullbody', 'cardio', 'mobility']
-        && isStr(data.equipment, 0, 80)
-        && isStr(data.instructions, 0, 2000)
+        && isStr(data.sets, 0, 20)
+        && isStr(data.reps, 0, 20)
+        && isStr(data.rest, 0, 20)
+        && isStr(data.notes, 0, 1000)
         && isStr(data.videoUrl, 0, 300)
         && (data.videoUrl == ''
           || data.videoUrl.matches('^https://(www\\.|m\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com|player\\.vimeo\\.com)/[^\\s]+$'))
-        && data.archived is bool
+        && data.order is int
         && data.updatedAt == request.time;
     }
 
-    match /exercises/{exerciseId} {
-      allow get, list: if isTrainer() && resource.data.trainerId == uid();
+    match /clientExercises/{exerciseId} {
+      allow get, list: if signedIn()
+        && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
 
-      allow create: if isTrainer()
-        && validExercise(request.resource.data)
+      allow create: if validClientExercise(request.resource.data)
+        && ownsClient(request.resource.data.clientId)
         && request.resource.data.createdAt == request.time;
 
       allow update: if isTrainer()
         && resource.data.trainerId == uid()
-        && validExercise(request.resource.data)
+        && validClientExercise(request.resource.data)
+        && request.resource.data.clientId == resource.data.clientId
         && request.resource.data.createdAt == resource.data.createdAt;
 
-      allow delete: if false;
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
     }
 
     // ---------- Fichas de cliente ----------

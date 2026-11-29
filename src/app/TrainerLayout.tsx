@@ -3,11 +3,10 @@ import { Icon, type IconName } from '../components/ui/Icon'
 import { Logo } from '../components/ui/Logo'
 import { logout, useTrainer } from '../features/auth/AuthProvider'
 
-// Solo aparecen las secciones que ya funcionan. Rutinas y Revisión se añadirán en las siguientes entregas.
+// Solo aparecen las secciones que ya funcionan. Los ejercicios se añaden desde la ficha de cada cliente.
 const nav: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/entrenador', label: 'Panel', icon: 'home', end: true },
   { to: '/entrenador/clientes', label: 'Clientes', icon: 'users' },
-  { to: '/entrenador/ejercicios', label: 'Ejercicios', icon: 'dumbbell' },
 ]
 
 export function TrainerLayout() {
@@ -59,7 +58,7 @@ export function TrainerLayout() {
 
       <nav
         aria-label="Secciones"
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-2 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         {nav.map((item) => (
           <NavLink
