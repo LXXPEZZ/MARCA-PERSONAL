@@ -415,6 +415,48 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Biblioteca de ejercicios ----------
+    // exerciseLibrary/{id}: ejercicios propios de cada entrenador para reutilizarlos. Los clientes no la leen:
+    // reciben una copia del ejercicio en su plan.
+
+    function validLibraryExercise(data) {
+      return data.keys().hasOnly(['trainerId', 'name', 'videoUrl', 'muscleGroups', 'region', 'pattern', 'equipment', 'goals',
+          'difficulty', 'description', 'cues', 'commonErrors', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'name', 'videoUrl', 'muscleGroups', 'region', 'pattern', 'equipment', 'goals',
+          'difficulty', 'description', 'cues', 'commonErrors', 'createdAt', 'updatedAt'])
+        && data.trainerId == uid()
+        && isStr(data.name, 1, 80)
+        && isStr(data.videoUrl, 0, 300)
+        && (data.videoUrl == ''
+          || data.videoUrl.matches('^https://(www\\.|m\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com|player\\.vimeo\\.com)/[^\\s]+$'))
+        && data.muscleGroups is list && data.muscleGroups.size() <= 13
+        && data.muscleGroups.toSet().difference(['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'quads',
+          'hamstrings', 'glutes', 'adductors', 'calves', 'core', 'fullbody'].toSet()).size() == 0
+        && data.region in ['upper', 'lower', 'core', 'full', 'mobility']
+        && data.pattern in ['', 'squat', 'hinge', 'lunge', 'hpush', 'vpush', 'hpull', 'vpull', 'carry', 'antiMovement', 'rotation', 'jump', 'sprint', 'other']
+        && isStr(data.equipment, 0, 200)
+        && data.goals is list && data.goals.size() <= 8
+        && data.goals.toSet().difference(['strength', 'hypertrophy', 'power', 'plyometrics', 'isometric', 'mobility', 'prevention', 'conditioning'].toSet()).size() == 0
+        && data.difficulty in ['', 'beginner', 'intermediate', 'advanced']
+        && isStr(data.description, 0, 2000)
+        && isStr(data.cues, 0, 2000)
+        && isStr(data.commonErrors, 0, 2000)
+        && data.updatedAt == request.time;
+    }
+
+    match /exerciseLibrary/{exerciseId} {
+      allow get: if isTrainer() && resource.data.trainerId == uid();
+      allow list: if isTrainer() && resource.data.trainerId == uid();
+      allow create: if isTrainer()
+        && validLibraryExercise(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isTrainer()
+        && resource.data.trainerId == uid()
+        && validLibraryExercise(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
     // ---------- Notas privadas del entrenador ----------
     // clientPrivate/{clientId}: observaciones que solo ve el entrenador de ese cliente. El cliente no puede leerlas.
 
