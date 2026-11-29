@@ -65,6 +65,8 @@ export interface ClientEdit {
   goals: string
   equipment: string
   timezone: string
+  sex: '' | 'male' | 'female'
+  birthDate: string
 }
 
 export function saveClient(clientId: string, edit: ClientEdit) {
@@ -73,6 +75,8 @@ export function saveClient(clientId: string, edit: ClientEdit) {
     goals: edit.goals.trim(),
     equipment: edit.equipment.trim(),
     timezone: edit.timezone,
+    sex: edit.sex,
+    birthDate: edit.birthDate,
     updatedAt: serverTimestamp(),
   })
 }

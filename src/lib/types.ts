@@ -1,4 +1,5 @@
 import type { Timestamp } from 'firebase/firestore'
+import type { Sex, Skinfolds } from './bodycomp'
 
 export type Role = 'trainer' | 'client'
 
@@ -37,6 +38,30 @@ export interface ClientDoc {
   goals: string
   equipment: string
   timezone: string
+  /** Se rellenan desde la ficha; hacen falta para las fórmulas de % de grasa. */
+  sex?: Sex | ''
+  /** AAAA-MM-DD */
+  birthDate?: string
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}
+
+/** bodyMeasurements/{id}: una toma de medidas de un cliente. Los resultados se calculan al mostrarlas. */
+export interface BodyMeasurementDoc {
+  trainerId: string
+  clientId: string
+  /** AAAA-MM-DD */
+  date: string
+  weightKg: number | null
+  heightCm: number | null
+  waistCm: number | null
+  hipCm: number | null
+  chestCm: number | null
+  armCm: number | null
+  thighCm: number | null
+  /** Pliegues en mm. */
+  skinfolds: Skinfolds
+  notes: string
   createdAt: Timestamp
   updatedAt: Timestamp
 }

@@ -26,7 +26,7 @@ export function ClientDetailPage() {
   const [confirming, setConfirming] = useState<ClientStatus | null>(null)
 
   useEffect(() => {
-    if (client && !form) setForm({ displayName: client.displayName, goals: client.goals, equipment: client.equipment, timezone: client.timezone })
+    if (client && !form) setForm({ displayName: client.displayName, goals: client.goals, equipment: client.equipment, timezone: client.timezone, sex: client.sex ?? '', birthDate: client.birthDate ?? '' })
   }, [client, form])
 
   if (loading) {
@@ -41,7 +41,12 @@ export function ClientDetailPage() {
   }
 
   const dirty =
-    form.displayName !== client.displayName || form.goals !== client.goals || form.equipment !== client.equipment || form.timezone !== client.timezone
+    form.displayName !== client.displayName ||
+    form.goals !== client.goals ||
+    form.equipment !== client.equipment ||
+    form.timezone !== client.timezone ||
+    form.sex !== (client.sex ?? '') ||
+    form.birthDate !== (client.birthDate ?? '')
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
@@ -107,6 +112,32 @@ export function ClientDetailPage() {
               placeholder="Ej.: gimnasio completo, o en casa con mancuernas de 10 kg"
               onChange={(e) => setForm({ ...form, equipment: e.target.value })}
             />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="sexo" className="text-sm font-medium text-muted">
+                  Sexo
+                </label>
+                <select
+                  id="sexo"
+                  value={form.sex}
+                  onChange={(e) => setForm({ ...form, sex: e.target.value as ClientEdit['sex'] })}
+                  className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+                >
+                  <option value="">Sin indicar</option>
+                  <option value="female">Mujer</option>
+                  <option value="male">Hombre</option>
+                </select>
+              </div>
+              <Field
+                label="Fecha de nacimiento"
+                type="date"
+                value={form.birthDate}
+                min="1900-01-01"
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
+              />
+            </div>
+            <p className="-mt-2 text-xs text-faint">Solo se usan para calcular el % de grasa en las mediciones.</p>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="tz" className="text-sm font-medium text-muted">
                 Zona horaria

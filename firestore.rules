@@ -34,6 +34,17 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    // Fecha en texto AAAA-MM-DD (o vacía si se permite).
+    function isDateStr(value, allowEmpty) {
+      return value is string
+        && ((allowEmpty && value == '') || value.matches('^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+    }
+
+    // Número opcional (null o entre min y max).
+    function optNum(value, min, max) {
+      return value == null || ((value is int || value is float) && value >= min && value <= max);
+    }
+
     function isEmail(value) {
       return isStr(value, 3, 254)
         && value == value.lower()
@@ -163,6 +174,53 @@ service cloud.firestore {
       allow delete: if isTrainer() && resource.data.trainerId == uid();
     }
 
+    // ---------- Mediciones corporales ----------
+    // bodyMeasurements/{id}: el entrenador registra las medidas de su cliente. El cliente solo las lee.
+    // Son datos de salud: nadie más puede verlas.
+
+    function validSkinfolds(s) {
+      return s is map
+        && s.keys().hasOnly(['chest', 'abdomen', 'thigh', 'triceps', 'suprailiac', 'subscapular', 'midaxillary'])
+        && s.keys().hasAll(['chest', 'abdomen', 'thigh', 'triceps', 'suprailiac', 'subscapular', 'midaxillary'])
+        && optNum(s.chest, 1, 80) && optNum(s.abdomen, 1, 80) && optNum(s.thigh, 1, 80)
+        && optNum(s.triceps, 1, 80) && optNum(s.suprailiac, 1, 80) && optNum(s.subscapular, 1, 80)
+        && optNum(s.midaxillary, 1, 80);
+    }
+
+    function validMeasurement(data) {
+      return data.keys().hasOnly(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdAt', 'updatedAt'])
+        && data.trainerId == uid()
+        && isDateStr(data.date, false)
+        && optNum(data.weightKg, 20, 300)
+        && optNum(data.heightCm, 100, 250)
+        && optNum(data.waistCm, 30, 250)
+        && optNum(data.hipCm, 30, 250)
+        && optNum(data.chestCm, 30, 250)
+        && optNum(data.armCm, 10, 80)
+        && optNum(data.thighCm, 20, 120)
+        && validSkinfolds(data.skinfolds)
+        && isStr(data.notes, 0, 1000)
+        && data.updatedAt == request.time;
+    }
+
+    match /bodyMeasurements/{measurementId} {
+      allow get, list: if signedIn()
+        && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow create: if validMeasurement(request.resource.data)
+        && ownsClient(request.resource.data.clientId)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isTrainer()
+        && resource.data.trainerId == uid()
+        && validMeasurement(request.resource.data)
+        && request.resource.data.clientId == resource.data.clientId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
     // ---------- Fichas de cliente ----------
     // clients/{uid del cliente}: ficha que gestiona el entrenador.
 
@@ -199,7 +257,9 @@ service cloud.firestore {
         // El entrenador edita la ficha de sus clientes, sin poder cambiar a quién pertenece.
         (isTrainer()
           && resource.data.trainerId == uid()
-          && changed().hasOnly(['displayName', 'status', 'goals', 'equipment', 'timezone', 'startDate', 'updatedAt'])
+          && changed().hasOnly(['displayName', 'status', 'goals', 'equipment', 'timezone', 'startDate', 'sex', 'birthDate', 'updatedAt'])
+          && request.resource.data.get('sex', '') in ['', 'male', 'female']
+          && isDateStr(request.resource.data.get('birthDate', ''), true)
           && request.resource.data.status in ['active', 'disabled', 'archived']
           && isStr(request.resource.data.displayName, 1, 80)
           && isStr(request.resource.data.goals, 0, 2000)
