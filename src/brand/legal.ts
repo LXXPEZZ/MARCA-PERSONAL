@@ -1,12 +1,12 @@
 // Datos del responsable del tratamiento para la política de privacidad.
-// PENDIENTE: Aaron debe completarlos. Mientras estén vacíos, la página lo indica claramente.
+// Si alguno queda vacío, la página lo indica claramente.
 export const LEGAL = {
   /** Nombre y apellidos o razón social. */
-  controller: '',
+  controller: 'Aaron',
   /** NIF o CIF. */
-  taxId: '',
+  taxId: '26632459T',
   /** Email de contacto para temas de privacidad. */
-  privacyEmail: '',
+  privacyEmail: 'aaronlopezmartinez05@gmail.com',
   /** Fecha de la última actualización del texto (AAAA-MM-DD). */
   updated: '2026-11-29',
 }
