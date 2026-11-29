@@ -5,6 +5,7 @@ import { logout } from './AuthProvider'
 export function NoProfileScreen() {
   return (
     <AuthShell
+      back={false}
       title="Tu cuenta aún no tiene acceso"
       subtitle="Para entrar necesitas el enlace de invitación que te envía tu entrenador. Ábrelo de nuevo desde este móvil para terminar el alta."
     >
@@ -18,6 +19,7 @@ export function NoProfileScreen() {
 export function NoAccessScreen() {
   return (
     <AuthShell
+      back={false}
       title="Acceso en pausa"
       subtitle="Tu entrenador ha desactivado tu acceso por ahora. Tus datos siguen guardados. Habla con él si crees que es un error."
     >

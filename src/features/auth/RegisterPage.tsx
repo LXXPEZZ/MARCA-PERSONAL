@@ -1,6 +1,6 @@
 import { createUserWithEmailAndPassword } from 'firebase/auth'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Field } from '../../components/ui/Field'
@@ -46,6 +46,7 @@ export function RegisterPage() {
   }, [code])
 
   if (state.status === 'trainer' || state.status === 'client') return <Navigate to="/" replace />
+  if (!code) return <PasteInvite />
   if (invite === undefined || state.status === 'loading') return <FullScreenLoader />
 
   const problem = inviteProblem(invite)
@@ -118,6 +119,63 @@ export function RegisterPage() {
         <Button type="submit" size="lg" block loading={busy} disabled={!canSubmit}>
           {pendingUser ? 'Completar alta' : 'Crear mi cuenta'}
         </Button>
+      </form>
+    </AuthShell>
+  )
+}
+
+/** Saca el código de un enlace de invitación pegado entero, o devuelve el texto si ya es el código. */
+export function extractInviteCode(text: string): string {
+  const value = text.trim()
+  try {
+    const url = new URL(value)
+    return url.searchParams.get('codigo')?.trim() ?? ''
+  } catch {
+    return /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : ''
+  }
+}
+
+/** «Crear cuenta» sin enlace: se pide el enlace o código que envió el entrenador. */
+function PasteInvite() {
+  const navigate = useNavigate()
+  const [value, setValue] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    const found = extractInviteCode(value)
+    if (!found) {
+      setError('No reconozco ese enlace. Cópialo entero desde el mensaje de tu entrenador.')
+      return
+    }
+    navigate(`/registro?codigo=${encodeURIComponent(found)}`)
+  }
+
+  return (
+    <AuthShell
+      title="Crear cuenta"
+      subtitle="ALM Performance funciona por invitación. Tu entrenador te envía un enlace personal para crear tu cuenta."
+    >
+      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+        <Field
+          label="Enlace de invitación"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setError(null)
+          }}
+          placeholder="https://alm-performance.web.app/registro?codigo=…"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          error={error ?? undefined}
+        />
+        <Button type="submit" size="lg" block disabled={!value.trim()}>
+          Continuar
+        </Button>
+        <Link to="/login" className="self-center py-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline">
+          Ya tengo cuenta
+        </Link>
       </form>
     </AuthShell>
   )

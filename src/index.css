@@ -25,6 +25,30 @@
   --font-display: 'Archivo Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 
   --radius-card: 1.25rem;
+
+  /* Movimiento: suave y corto. Se desactiva si el sistema pide menos animación. */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-enter: enter 420ms var(--ease-out-soft) backwards;
+  --animate-fade: fade 300ms ease-out backwards;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 @layer base {
@@ -49,6 +73,29 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+}
+
+@layer components {
+  /* Fondo de las pantallas de bienvenida y acceso: negro profundo con un halo cobalto muy discreto. */
+  .brand-backdrop {
+    background:
+      radial-gradient(60rem 40rem at 50% -10%, rgb(79 124 255 / 0.16), transparent 60%),
+      radial-gradient(40rem 30rem at 100% 110%, rgb(79 124 255 / 0.06), transparent 60%),
+      var(--color-bg);
+  }
+  /* Retícula fina que se desvanece hacia los bordes. */
+  .brand-grid {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+  }
+  /* Retrasos escalonados para que los elementos entren uno detrás de otro. */
+  .delay-1 { animation-delay: 60ms; }
+  .delay-2 { animation-delay: 120ms; }
+  .delay-3 { animation-delay: 180ms; }
+  .delay-4 { animation-delay: 240ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
