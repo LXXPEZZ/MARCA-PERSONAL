@@ -9,6 +9,7 @@ import { ClientHome } from '../features/client/ClientHome'
 import { ClientProfile } from '../features/client/ClientProfile'
 import { ClientDetailPage } from '../features/clients/ClientDetailPage'
 import { ClientsPage } from '../features/clients/ClientsPage'
+import { WorkoutPage } from '../features/workout/WorkoutPage'
 import { TrainerHome } from '../features/trainer/TrainerHome'
 import { ClientLayout } from './ClientLayout'
 import { TrainerLayout } from './TrainerLayout'
@@ -72,6 +73,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <ClientHome /> },
       { path: 'perfil', element: <ClientProfile /> },
+      { path: 'entrenar/:sessionId', element: <WorkoutPage /> },
     ],
   },
   { path: '*', element: <NotFoundScreen /> },

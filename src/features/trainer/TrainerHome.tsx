@@ -4,6 +4,7 @@ import { Card, Eyebrow } from '../../components/ui/Card'
 import { Icon } from '../../components/ui/Icon'
 import { greeting, todayLabel } from '../../lib/dates'
 import { useTrainer } from '../auth/AuthProvider'
+import { ExportCard } from '../backup/ExportCard'
 import { usePendingInvites, useTrainerClients } from '../clients/data'
 
 function Stat({ label, value, loading, hint }: { label: string; value: number; loading: boolean; hint?: string }) {
@@ -54,6 +55,8 @@ export function TrainerHome() {
           </Link>
         </Card>
       )}
+
+      <ExportCard scope="trainer" uid={user.uid} />
     </div>
   )
 }

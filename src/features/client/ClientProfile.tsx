@@ -2,9 +2,10 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { formatDate } from '../../lib/dates'
 import { logout, useClient } from '../auth/AuthProvider'
+import { ExportCard } from '../backup/ExportCard'
 
 export function ClientProfile() {
-  const { profile, client } = useClient()
+  const { user, profile, client } = useClient()
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Perfil</h1>
@@ -24,6 +25,7 @@ export function ClientProfile() {
           <p className="whitespace-pre-line">{client.goals}</p>
         </Card>
       )}
+      <ExportCard scope="client" uid={user.uid} />
       <Button variant="secondary" size="lg" block onClick={() => logout()}>
         Cerrar sesión
       </Button>

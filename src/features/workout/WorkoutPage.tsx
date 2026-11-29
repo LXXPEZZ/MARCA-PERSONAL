@@ -1,0 +1,372 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Button } from '../../components/ui/Button'
+import { Icon } from '../../components/ui/Icon'
+import { Notice } from '../../components/ui/Notice'
+import { Spinner } from '../../components/ui/Spinner'
+import { errorMessage } from '../../lib/errors'
+import { parseVideoUrl } from '../../lib/exercises'
+import { db } from '../../lib/firebase'
+import { discardSession, emptySet, finishSession, parseRestSeconds, saveSessionProgress, sessionSummary } from '../../lib/sessions'
+import type { SessionExercise, SetLog } from '../../lib/types'
+import { VideoEmbed } from '../exercises/VideoEmbed'
+import { useSession } from './data'
+import { RestTimer } from './RestTimer'
+
+const cellInput =
+  'h-11 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base tabular-nums text-fg placeholder:text-faint focus:border-accent focus:outline-none'
+
+function toNumber(text: string, max: number): number | null {
+  const t = text.trim().replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.min(Math.round(n * 100) / 100, max)
+}
+
+/** Campo numérico que deja escribir "72," sin perder la coma mientras se teclea. */
+function NumberCell({ value, onChange, label, placeholder, max }: { value: number | null; onChange: (v: number | null) => void; label: string; placeholder?: string; max: number }) {
+  const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
+  return (
+    <input
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(toNumber(e.target.value, max))
+      }}
+      className={cellInput}
+    />
+  )
+}
+
+function SetRow({
+  index,
+  set,
+  plannedReps,
+  onChange,
+  onDone,
+}: {
+  index: number
+  set: SetLog
+  plannedReps: string
+  onChange: (s: SetLog) => void
+  onDone: () => void
+}) {
+  const [showNote, setShowNote] = useState(Boolean(set.notes))
+  return (
+    <li className="flex flex-col gap-2">
+      <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] items-center gap-2">
+        <span className="text-center text-sm font-semibold text-faint">{index + 1}</span>
+        <NumberCell label={`Peso serie ${index + 1}`} placeholder="kg" max={1000} value={set.weightKg} onChange={(v) => onChange({ ...set, weightKg: v })} />
+        <NumberCell label={`Repeticiones serie ${index + 1}`} placeholder={plannedReps || 'reps'} max={500} value={set.reps} onChange={(v) => onChange({ ...set, reps: v == null ? null : Math.round(v) })} />
+        <select
+          aria-label={`Esfuerzo serie ${index + 1}`}
+          value={set.rpe ?? ''}
+          onChange={(e) => onChange({ ...set, rpe: e.target.value ? Number(e.target.value) : null })}
+          className={`${cellInput} px-1`}
+        >
+          <option value="">RPE</option>
+          {[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => (
+            <option key={v} value={v}>
+              {String(v).replace('.', ',')}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => {
+            const done = !set.done
+            onChange({ ...set, done })
+            if (done) onDone()
+          }}
+          aria-pressed={set.done}
+          aria-label={set.done ? `Serie ${index + 1} hecha. Desmarcar` : `Marcar serie ${index + 1} como hecha`}
+          className={`grid h-11 w-11 place-items-center rounded-lg border transition-colors ${set.done ? 'border-success bg-success/15 text-success' : 'border-line text-faint hover:text-fg'}`}
+        >
+          <Icon name="check" size={20} />
+        </button>
+      </div>
+      {showNote ? (
+        <input
+          aria-label={`Observación serie ${index + 1}`}
+          value={set.notes}
+          maxLength={300}
+          placeholder="Observación de esta serie (molestias, técnica, sensaciones…)"
+          onChange={(e) => onChange({ ...set, notes: e.target.value })}
+          className="ml-9 h-10 rounded-lg border border-line bg-surface px-3 text-sm text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+        />
+      ) : (
+        <button onClick={() => setShowNote(true)} className="ml-9 self-start text-xs font-medium text-muted hover:text-fg">
+          + Observación
+        </button>
+      )}
+    </li>
+  )
+}
+
+function ExerciseBlock({
+  exercise,
+  index,
+  onChange,
+  onSetDone,
+}: {
+  exercise: SessionExercise
+  index: number
+  onChange: (e: SessionExercise) => void
+  onSetDone: () => void
+}) {
+  const [showVideo, setShowVideo] = useState(false)
+  const video = exercise.videoUrl ? parseVideoUrl(exercise.videoUrl) : null
+  const p = exercise.planned
+  const plan = [p.sets && p.reps ? `${p.sets} × ${p.reps}` : p.sets ? `${p.sets} series` : p.reps ? `${p.reps} reps` : '', p.rest ? `descanso ${p.rest}` : '']
+    .filter(Boolean)
+    .join(' · ')
+  const doneCount = exercise.sets.filter((s) => s.done).length
+
+  function setAt(i: number, s: SetLog) {
+    onChange({ ...exercise, sets: exercise.sets.map((x, j) => (j === i ? s : x)) })
+  }
+
+  return (
+    <section className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-line bg-card p-4" aria-labelledby={`ej-${index}`}>
+      <header className="flex items-start gap-3">
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-sm font-bold text-accent">
+          {index + 1}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id={`ej-${index}`} className="font-semibold">
+            {exercise.name}
+          </h2>
+          {plan && <p className="text-sm text-muted">{plan}</p>}
+        </div>
+        <span className={`text-xs font-medium ${doneCount === exercise.sets.length ? 'text-success' : 'text-faint'}`}>
+          {doneCount}/{exercise.sets.length}
+        </span>
+      </header>
+      {p.notes && <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-sm text-muted">{p.notes}</p>}
+      {video && (
+        <>
+          <button
+            onClick={() => setShowVideo((v) => !v)}
+            aria-expanded={showVideo}
+            className="flex h-10 items-center gap-2 self-start rounded-xl border border-line px-3 text-sm font-medium hover:border-faint"
+          >
+            <Icon name="play" size={14} className="text-accent" />
+            {showVideo ? 'Ocultar vídeo' : 'Ver vídeo'}
+          </button>
+          {showVideo && <VideoEmbed video={video} title={exercise.name} />}
+        </>
+      )}
+
+      <div>
+        <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] gap-2 pb-1 text-center text-[11px] font-medium uppercase tracking-wide text-faint">
+          <span>#</span>
+          <span>Kg</span>
+          <span>Reps</span>
+          <span>RPE</span>
+          <span>Hecha</span>
+        </div>
+        <ol className="flex flex-col gap-2">
+          {exercise.sets.map((s, i) => (
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
+          ))}
+        </ol>
+        <div className="mt-3 flex gap-2">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              const last = exercise.sets[exercise.sets.length - 1]
+              // La nueva serie copia el peso de la anterior, que es lo habitual.
+              onChange({ ...exercise, sets: [...exercise.sets, { ...emptySet(), weightKg: last?.weightKg ?? null }] })
+            }}
+            disabled={exercise.sets.length >= 20}
+          >
+            <Icon name="plus" size={16} />
+            Serie
+          </Button>
+          {exercise.sets.length > 1 && !exercise.sets[exercise.sets.length - 1].done && (
+            <Button variant="ghost" onClick={() => onChange({ ...exercise, sets: exercise.sets.slice(0, -1) })}>
+              Quitar última
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <label className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-muted">Observaciones del ejercicio</span>
+        <textarea
+          value={exercise.notes}
+          maxLength={1000}
+          rows={2}
+          placeholder="Cómo te has sentido, molestias, si el peso era adecuado…"
+          onChange={(e) => onChange({ ...exercise, notes: e.target.value })}
+          className="min-h-16 rounded-xl border border-line bg-surface px-3 py-2 text-base text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+        />
+      </label>
+    </section>
+  )
+}
+
+export function WorkoutPage() {
+  const { sessionId = '' } = useParams()
+  const navigate = useNavigate()
+  const session = useSession(sessionId)
+  const [exercises, setExercises] = useState<SessionExercise[] | null>(null)
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [rest, setRest] = useState<{ seconds: number; key: number } | null>(null)
+  const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const latest = useRef<{ exercises: SessionExercise[]; notes: string } | null>(null)
+
+  // Se carga una vez desde el servidor (o desde el móvil si no hay conexión); luego manda lo que escribe el cliente.
+  useEffect(() => {
+    if (session.data && exercises == null) {
+      setExercises(session.data.exercises)
+      setNotes(session.data.notes)
+    }
+  }, [session.data, exercises])
+
+  // Guarda lo pendiente al salir de la pantalla.
+  useEffect(
+    () => () => {
+      if (timer.current !== undefined && latest.current) {
+        window.clearTimeout(timer.current)
+        saveSessionProgress(db, sessionId, latest.current, () => {})
+      }
+    },
+    [sessionId],
+  )
+
+  const onError = (err: unknown) => setError(errorMessage(err))
+
+  function scheduleSave(next: { exercises: SessionExercise[]; notes: string }) {
+    latest.current = next
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined
+      saveSessionProgress(db, sessionId, next, onError)
+    }, 700)
+  }
+
+  if (session.loading || (session.data && !exercises)) {
+    return (
+      <div className="py-10 text-accent">
+        <Spinner label="Cargando entrenamiento…" />
+      </div>
+    )
+  }
+  if (session.error || !session.data || !exercises) {
+    return <Notice tone="error">No encontramos este entrenamiento.</Notice>
+  }
+  if (session.data.status === 'completed') {
+    return (
+      <div className="flex flex-col gap-4">
+        <Notice tone="success">Entrenamiento terminado y guardado en tu historial.</Notice>
+        <Link to="/cliente" className="text-accent">
+          Volver a Hoy
+        </Link>
+      </div>
+    )
+  }
+
+  const summary = sessionSummary({ exercises })
+
+  function updateExercise(i: number, e: SessionExercise) {
+    const next = exercises!.map((x, j) => (j === i ? e : x))
+    setExercises(next)
+    scheduleSave({ exercises: next, notes })
+  }
+
+  function onSetDone(i: number) {
+    const secs = parseRestSeconds(exercises![i].planned.rest)
+    if (secs) setRest({ seconds: secs, key: Date.now() })
+  }
+
+  function onFinish() {
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    finishSession(db, sessionId, { exercises: exercises!, notes }, onError)
+    navigate('/cliente', { replace: true, state: { finished: true } })
+  }
+
+  function onDiscard() {
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    discardSession(db, sessionId, onError)
+    navigate('/cliente', { replace: true })
+  }
+
+  return (
+    <div className="flex flex-col gap-5 pb-16">
+      <header className="flex flex-col gap-1">
+        <Link to="/cliente" className="flex items-center gap-1 text-sm text-muted hover:text-fg">
+          <Icon name="back" size={16} />
+          Hoy
+        </Link>
+        <h1 className="text-2xl font-extrabold tracking-tight">Entrenamiento</h1>
+        <p className="text-sm text-muted">
+          {summary.doneSets} de {summary.totalSets} series hechas
+          {summary.volume > 0 && ` · ${summary.volume.toLocaleString('es-ES')} kg movidos`}
+        </p>
+        <p className="text-xs text-faint" role="status">
+          {session.pending ? 'Guardado en el móvil. Se subirá cuando haya conexión.' : 'Todo guardado.'}
+        </p>
+      </header>
+
+      {error && <Notice tone="error">{error}</Notice>}
+
+      {exercises.map((e, i) => (
+        <ExerciseBlock key={i} exercise={e} index={i} onChange={(v) => updateExercise(i, v)} onSetDone={() => onSetDone(i)} />
+      ))}
+
+      <label className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-muted">Observaciones generales</span>
+        <textarea
+          value={notes}
+          maxLength={2000}
+          rows={3}
+          placeholder="Cómo ha ido el entrenamiento en general: energía, sueño, molestias…"
+          onChange={(e) => {
+            setNotes(e.target.value)
+            scheduleSave({ exercises, notes: e.target.value })
+          }}
+          className="min-h-20 rounded-xl border border-line bg-surface px-3 py-2 text-base text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+        />
+      </label>
+
+      {confirm ? (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-card p-4">
+          <p className="text-sm">
+            {confirm === 'finish'
+              ? summary.doneSets < summary.totalSets
+                ? `Te quedan ${summary.totalSets - summary.doneSets} series sin marcar. ¿Terminar igualmente? Después no se podrá cambiar.`
+                : 'Se guardará en tu historial y ya no se podrá cambiar.'
+              : 'Se borrará este entrenamiento sin guardarlo.'}
+          </p>
+          <div className="flex gap-2">
+            <Button variant={confirm === 'finish' ? 'primary' : 'danger'} onClick={confirm === 'finish' ? onFinish : onDiscard}>
+              {confirm === 'finish' ? 'Sí, terminar' : 'Sí, descartar'}
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirm(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Button size="lg" block onClick={() => setConfirm('finish')}>
+            Terminar entrenamiento
+          </Button>
+          <Button variant="ghost" block onClick={() => setConfirm('discard')}>
+            Descartar
+          </Button>
+        </div>
+      )}
+
+      {rest && <RestTimer key={rest.key} seconds={rest.seconds} onClose={() => setRest(null)} />}
+    </div>
+  )
+}
