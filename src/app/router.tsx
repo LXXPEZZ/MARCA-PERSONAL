@@ -6,6 +6,7 @@ import { useAuth } from '../features/auth/AuthProvider'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RegisterPage } from '../features/auth/RegisterPage'
 import { WelcomePage } from '../features/auth/WelcomePage'
+import { PrivacyPage } from '../features/legal/PrivacyPage'
 import { NoAccessScreen, NoProfileScreen, NotFoundScreen } from '../features/auth/StatusScreens'
 import { ClientHome } from '../features/client/ClientHome'
 import { ClientProfile } from '../features/client/ClientProfile'
@@ -61,6 +62,7 @@ export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
   { path: '/login', element: <PublicOnly><LoginPage /></PublicOnly> },
   { path: '/registro', element: <RegisterPage /> },
+  { path: '/privacidad', element: <PrivacyPage /> },
   {
     path: '/entrenador',
     element: <TrainerOnly><TrainerLayout /></TrainerOnly>,

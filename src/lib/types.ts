@@ -11,6 +11,8 @@ export interface UserDoc {
   email: string
   inviteId?: string
   createdAt: Timestamp
+  /** Fecha en que el cliente aceptó la política de privacidad (RGPD). */
+  privacyAcceptedAt?: Timestamp
 }
 
 export type InviteStatus = 'pending' | 'used' | 'revoked'

@@ -1,19 +1,11 @@
+import { EnterInviteCode } from './RegisterPage'
 import { Button } from '../../components/ui/Button'
 import { AuthShell } from './AuthShell'
 import { logout } from './AuthProvider'
 
+/** Ha entrado (por ejemplo con Google) pero aún no está vinculado a ningún entrenador. */
 export function NoProfileScreen() {
-  return (
-    <AuthShell
-      back={false}
-      title="Tu cuenta aún no tiene acceso"
-      subtitle="Para entrar necesitas el enlace de invitación que te envía tu entrenador. Ábrelo de nuevo desde este móvil para terminar el alta."
-    >
-      <Button variant="secondary" block onClick={() => logout()}>
-        Cerrar sesión
-      </Button>
-    </AuthShell>
-  )
+  return <EnterInviteCode signedIn />
 }
 
 export function NoAccessScreen() {

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Logo } from '../../components/ui/Logo'
+import { GoogleButton } from './GoogleButton'
 
 const buttonBase =
   'inline-flex h-14 w-full select-none items-center justify-center rounded-2xl px-6 font-display text-base font-bold tracking-wide transition-colors duration-150 active:scale-[0.98]'
@@ -28,10 +29,13 @@ export function WelcomePage() {
           <Link to="/login" className={`${buttonBase} bg-accent-strong text-white hover:bg-accent`}>
             Iniciar sesión
           </Link>
-          <Link to="/registro" className={`${buttonBase} border border-line bg-white/[0.03] text-fg hover:border-faint`}>
-            Crear cuenta
-          </Link>
-          <p className="mt-3 text-center text-xs text-faint">El acceso es por invitación de tu entrenador.</p>
+          <GoogleButton />
+          <p className="mt-3 text-center text-sm text-muted">
+            ¿Te ha invitado tu entrenador?{' '}
+            <Link to="/registro" className="font-medium text-fg underline-offset-4 hover:underline">
+              Crear cuenta
+            </Link>
+          </p>
         </div>
       </main>
     </div>

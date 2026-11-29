@@ -19,6 +19,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -29,7 +30,7 @@ import { estimateFps, jumpErrorCm, jumpHeightCm, realFlightMs } from '../src/lib
 import { addJumpTest, addVelocityTest } from '../src/lib/jumpTests'
 import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMeter } from '../src/lib/velocity'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
-import { claimInvite, generateInviteCode } from '../src/lib/invites'
+import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { buildSessionExercises, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 
@@ -167,6 +168,42 @@ describe('alta de cliente', () => {
     const invite = await seedInvite(code)
     await assertSucceeds(register('laura', 'laura@test.com', code, invite))
     await assertFails(register('laura2', 'laura@test.com', code, invite))
+  })
+
+  it('el entrenador crea invitaciones con código corto y el cliente se registra con él', async () => {
+    const code = await createInvite(db(TRAINER), TRAINER, { email: 'Marta@Test.com ', displayName: 'Marta' })
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{12}$/)
+    const snap = await getDoc(doc(db(TRAINER), 'invites', code))
+    const invite = snap.data() as InviteDoc
+    expect(invite.email).toBe('marta@test.com')
+    await assertSucceeds(register('marta', 'marta@test.com', code, invite))
+    const user = await getDoc(doc(db('marta', 'marta@test.com'), 'users', 'marta'))
+    expect(user.data()?.privacyAcceptedAt).toBeDefined()
+  })
+
+  it('el alta exige registrar la aceptación de la privacidad', async () => {
+    const code = generateShortCode()
+    await seedInvite(code)
+    const d = db('laura', 'laura@test.com')
+    const batch = writeBatch(d)
+    batch.update(doc(d, 'invites', code), { status: 'used', usedBy: 'laura', usedAt: serverTimestamp() })
+    batch.set(doc(d, 'users', 'laura'), { role: 'client', displayName: 'Laura', email: 'laura@test.com', inviteId: code, createdAt: serverTimestamp() })
+    batch.set(doc(d, 'clients', 'laura'), {
+      trainerId: TRAINER, displayName: 'Laura', email: 'laura@test.com', status: 'active', startDate: serverTimestamp(),
+      goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    })
+    await assertFails(batch.commit())
+  })
+
+  it('el código se reconoce escrito de cualquier forma', () => {
+    const code = generateShortCode()
+    expect(parseInviteInput(formatCode(code).toLowerCase())).toBe(code)
+    expect(parseInviteInput(` ${formatCode(code)} `)).toBe(code)
+    expect(parseInviteInput(`https://alm-performance.web.app/registro?codigo=${code}`)).toBe(code)
+    const old = generateInviteCode()
+    expect(parseInviteInput(`https://alm-performance.web.app/registro?codigo=${old}`)).toBe(old)
+    expect(parseInviteInput('hola')).toBe('')
+    expect(parseInviteInput('ABCD-EFGH-IJKL')).toBe('')
   })
 
   it('no se puede canjear una invitación caducada o anulada', async () => {
