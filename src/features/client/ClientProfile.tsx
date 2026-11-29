@@ -3,6 +3,7 @@ import { Card } from '../../components/ui/Card'
 import { formatDate } from '../../lib/dates'
 import { logout, useClient } from '../auth/AuthProvider'
 import { ExportCard } from '../backup/ExportCard'
+import { MyMeasurements } from '../measurements/MyMeasurements'
 
 export function ClientProfile() {
   const { user, profile, client } = useClient()
@@ -25,6 +26,7 @@ export function ClientProfile() {
           <p className="whitespace-pre-line">{client.goals}</p>
         </Card>
       )}
+      {client && <MyMeasurements clientId={user.uid} client={client} />}
       <ExportCard scope="client" uid={user.uid} />
       <Button variant="secondary" size="lg" block onClick={() => logout()}>
         Cerrar sesión

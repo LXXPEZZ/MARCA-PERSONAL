@@ -12,6 +12,7 @@ import type { ClientStatus } from '../../lib/types'
 import { useTrainer } from '../auth/AuthProvider'
 import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
 import { SessionsPanel } from '../workout/SessionsPanel'
+import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
 import { saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
 import { StatusPill } from './StatusPill'
 
@@ -218,6 +219,7 @@ export function ClientDetailPage() {
       </div>
 
       <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
+      <MeasurementsPanel client={client} trainerId={user.uid} />
       <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
     </div>
   )

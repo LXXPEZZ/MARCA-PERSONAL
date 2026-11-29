@@ -219,6 +219,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt;
 
       allow delete: if isTrainer() && resource.data.trainerId == uid();
+    }
+
     // ---------- Entrenamientos realizados ----------
     // sessions/{id}: lo que el cliente hizo en un entrenamiento, con sus series y observaciones.
     // El cliente la crea y la rellena mientras entrena (también sin conexión). Al terminarla queda cerrada:
