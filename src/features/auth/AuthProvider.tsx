@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(undefined)
     return onSnapshot(
       doc(db, 'users', user.uid),
-      (snap) => setProfile(snap.exists() ? (snap.data() as UserDoc) : null),
+      (snap) => setProfile(snap.exists() ? normalizeProfile(snap.data(), user.email) : null),
       () => setProfile(null),
     )
   }, [user])
@@ -59,6 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   else state = { status: 'client', user, profile, client }
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>
+}
+
+/** El perfil del entrenador se crea a mano en la consola: si falta el nombre o el email, no se rompe la app. */
+function normalizeProfile(data: Record<string, unknown>, authEmail: string | null): UserDoc {
+  const email = typeof data.email === 'string' && data.email.trim() ? data.email.trim() : (authEmail ?? '')
+  const name = typeof data.displayName === 'string' && data.displayName.trim() ? data.displayName.trim() : email.split('@')[0] || 'Entrenador'
+  return { ...(data as unknown as UserDoc), email, displayName: name }
 }
 
 export function useAuth(): AuthState {

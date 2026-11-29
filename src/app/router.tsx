@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router-dom'
+import { ErrorScreen } from './ErrorScreen'
 import { FullScreenLoader } from '../components/ui/Spinner'
 import { useAuth } from '../features/auth/AuthProvider'
 import { LoginPage } from '../features/auth/LoginPage'
@@ -55,6 +56,7 @@ function ClientOnly({ children }: { children: ReactNode }) {
 }
 
 export const router = createBrowserRouter([
+  { errorElement: <ErrorScreen />, children: [
   { path: '/', element: <Home /> },
   { path: '/login', element: <PublicOnly><LoginPage /></PublicOnly> },
   { path: '/registro', element: <RegisterPage /> },
@@ -77,4 +79,5 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <NotFoundScreen /> },
+  ] },
 ])
