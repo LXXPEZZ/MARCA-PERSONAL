@@ -65,8 +65,8 @@ export function ClientPrivateNotes({ clientId, trainerId }: { clientId: string; 
   return (
     <Card className="flex flex-col gap-3">
       <div>
-        <h2 className="text-lg font-bold">Observaciones privadas</h2>
-        <p className="text-xs text-faint">Solo las ves tú. El cliente no tiene acceso.</p>
+        <h2 className="text-lg font-bold">Observaciones del entrenador</h2>
+        <p className="text-xs text-faint">Solo las ves tú. Van aparte de la ficha que rellena el cliente.</p>
       </div>
       <TextArea
         label="Observaciones del entrenador"

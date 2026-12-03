@@ -13,6 +13,7 @@ import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession } from './data'
 import { RestTimer } from './RestTimer'
+import { useAthlete } from '../auth/AuthProvider'
 
 const cellInput =
   'h-11 w-full min-w-0 rounded-lg border border-line bg-surface px-2 text-center text-base tabular-nums text-fg placeholder:text-faint focus:border-accent focus:outline-none'
@@ -233,6 +234,7 @@ function ExerciseBlock({
 }
 
 export function WorkoutPage() {
+  const { base } = useAthlete()
   const { sessionId = '' } = useParams()
   const navigate = useNavigate()
   const session = useSession(sessionId)
@@ -290,7 +292,7 @@ export function WorkoutPage() {
     return (
       <div className="flex flex-col gap-4">
         <Notice tone="success">Entrenamiento terminado y guardado en tu historial.</Notice>
-        <Link to="/cliente" className="text-accent">
+        <Link to={base} className="text-accent">
           Volver a Hoy
         </Link>
       </div>
@@ -314,20 +316,20 @@ export function WorkoutPage() {
     window.clearTimeout(timer.current)
     timer.current = undefined
     finishSession(db, sessionId, { exercises: exercises!, notes, wellness }, onError)
-    navigate('/cliente', { replace: true, state: { finished: true } })
+    navigate(base, { replace: true, state: { finished: true } })
   }
 
   function onDiscard() {
     window.clearTimeout(timer.current)
     timer.current = undefined
     discardSession(db, sessionId, onError)
-    navigate('/cliente', { replace: true })
+    navigate(base, { replace: true })
   }
 
   return (
     <div className="flex flex-col gap-5 pb-16">
       <header className="flex flex-col gap-1">
-        <Link to="/cliente" className="flex items-center gap-1 text-sm text-muted hover:text-fg">
+        <Link to={base} className="flex items-center gap-1 text-sm text-muted hover:text-fg">
           <Icon name="back" size={16} />
           Hoy
         </Link>

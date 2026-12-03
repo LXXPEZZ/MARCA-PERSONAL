@@ -95,9 +95,10 @@ export function VelocitySection({
   clientId: string
   trainerId: string
   viewerId: string
-  role: 'trainer' | 'client'
+  /** self: entrena por su cuenta (ve, mide y borra lo suyo). */
+  role: 'trainer' | 'client' | 'self'
 }) {
-  const list = useVelocityTests(clientId, role === 'trainer' ? trainerId : undefined)
+  const list = useVelocityTests(clientId, role !== 'client' ? trainerId : undefined)
   const [measuring, setMeasuring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const byExercise = new Map<string, WithId<VelocityTestDoc>[]>()
@@ -161,7 +162,7 @@ export function VelocitySection({
                     {t.notes && ` · ${t.notes}`}
                   </span>
                 </span>
-                {role === 'trainer' && (
+                {role !== 'client' && (
                   <button
                     className="rounded-lg p-2 text-muted hover:bg-raised hover:text-fg"
                     aria-label="Borrar medición de velocidad"

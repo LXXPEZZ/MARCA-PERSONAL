@@ -1,9 +1,9 @@
 import { useClient } from '../features/auth/AuthProvider'
 import { AppShell, type NavItem } from './AppShell'
 
-// Calendario y Progreso se añadirán cuando funcionen de verdad.
 const nav: NavItem[] = [
   { to: '/cliente', label: 'Hoy', icon: 'home', end: true },
+  { to: '/cliente/rendimiento', label: 'Rendimiento', icon: 'activity' },
   { to: '/cliente/perfil', label: 'Perfil', icon: 'user' },
 ]
 

@@ -9,7 +9,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { formatDate } from '../../lib/dates'
 import { PROGRAM_STATUS, countExercises, type ProgramDoc, type ProgramStatus } from '../../lib/programs'
 import type { WithId } from '../../lib/types'
-import { useTrainer } from '../auth/AuthProvider'
+import { useCoach } from '../auth/AuthProvider'
 import { useTrainerClients } from '../clients/data'
 import { usePrograms } from './data'
 import { ProgramEditPage } from './ProgramEditPage'
@@ -34,10 +34,10 @@ export function programStats(p: ProgramDoc): string {
   ].join(' · ')
 }
 
-export function ProgramRow({ program, subtitle }: { program: WithId<ProgramDoc>; subtitle?: string }) {
+export function ProgramRow({ program, subtitle, base = '/entrenador' }: { program: WithId<ProgramDoc>; subtitle?: string; base?: string }) {
   return (
     <Link
-      to={`/entrenador/rutinas/${program.id}`}
+      to={`${base}/rutinas/${program.id}`}
       className="flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-card p-4 transition-colors hover:border-faint"
     >
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
@@ -54,7 +54,8 @@ export function ProgramRow({ program, subtitle }: { program: WithId<ProgramDoc>;
 
 /** Lista de rutinas asignadas y plantillas del entrenador. */
 export function ProgramsPage() {
-  const { user } = useTrainer()
+  const { user, base, mode } = useCoach()
+  const self = mode === 'independent'
   const navigate = useNavigate()
   const programs = usePrograms(user.uid)
   const clients = useTrainerClients(user.uid)
@@ -69,9 +70,11 @@ export function ProgramsPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Rutinas</h1>
-          <p className="mt-1 text-muted">Semanas, días y bloques. Crea plantillas y asígnalas a tus clientes.</p>
+          <p className="mt-1 text-muted">
+            {self ? 'Semanas, días y bloques. Crea tus rutinas y entrena con ellas desde «Hoy».' : 'Semanas, días y bloques. Crea plantillas y asígnalas a tus clientes.'}
+          </p>
         </div>
-        <Button onClick={() => navigate('/entrenador/rutinas/nueva')}>
+        <Button onClick={() => navigate(`${base}/rutinas/nueva`)}>
           <Icon name="plus" size={18} /> Nueva rutina
         </Button>
       </header>
@@ -79,7 +82,7 @@ export function ProgramsPage() {
       <div className="flex gap-2" role="tablist" aria-label="Tipo de rutina">
         {(
           [
-            ['clients', `De clientes (${assigned.length})`],
+            ['clients', `${self ? 'Mis rutinas' : 'De clientes'} (${assigned.length})`],
             ['templates', `Plantillas (${templates.length})`],
           ] as const
         ).map(([k, label]) => (
@@ -104,16 +107,20 @@ export function ProgramsPage() {
       ) : list.length === 0 ? (
         <Card>
           <EmptyState
-            title={tab === 'templates' ? 'Aún no tienes plantillas' : 'Ningún cliente tiene rutina todavía'}
+            title={tab === 'templates' ? 'Aún no tienes plantillas' : self ? 'Aún no tienes rutinas' : 'Ningún cliente tiene rutina todavía'}
             action={
-              <Button onClick={() => navigate('/entrenador/rutinas/nueva')}>
+              <Button onClick={() => navigate(`${base}/rutinas/nueva`)}>
                 <Icon name="plus" size={18} /> Crear rutina
               </Button>
             }
           >
             {tab === 'templates'
-              ? 'Una plantilla es una rutina sin cliente. La reutilizas asignando copias a quien quieras.'
-              : 'Crea una rutina y elige el cliente, o asigna una copia de una plantilla desde su ficha.'}
+              ? self
+                ? 'Una plantilla es una rutina de reserva: no sale en «Hoy». Haz una copia para ti cuando quieras usarla.'
+                : 'Una plantilla es una rutina sin cliente. La reutilizas asignando copias a quien quieras.'
+              : self
+                ? 'Crea tu primera rutina con sus semanas y días. Cuando esté activa, la tendrás en «Hoy».'
+                : 'Crea una rutina y elige el cliente, o asigna una copia de una plantilla desde su ficha.'}
           </EmptyState>
         </Card>
       ) : (
@@ -122,7 +129,10 @@ export function ProgramsPage() {
             <li key={p.id}>
               <ProgramRow
                 program={p}
-                subtitle={tab === 'clients' ? `${nameOf.get(p.clientId) ?? 'Cliente'} · ${programStats(p)}` : `${programStats(p)} · ${formatDate(p.updatedAt)}`}
+                base={base}
+                subtitle={
+                  tab === 'clients' && !self ? `${nameOf.get(p.clientId) ?? 'Cliente'} · ${programStats(p)}` : `${programStats(p)} · ${formatDate(p.updatedAt)}`
+                }
               />
             </li>
           ))}

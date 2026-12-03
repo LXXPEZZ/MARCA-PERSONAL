@@ -2,7 +2,13 @@ import type { Timestamp } from 'firebase/firestore'
 import type { Sex, Skinfolds } from './bodycomp'
 import type { JumpType } from './jump'
 
-export type Role = 'trainer' | 'client'
+/**
+ * Modalidad de la cuenta. Se elige al registrarse y no se vuelve a preguntar.
+ * - trainer: entrenador con clientes.
+ * - client: cliente vinculado a un entrenador (por invitación).
+ * - independent: entrena por su cuenta; es «su propio entrenador» (trainerId = clientId = su uid).
+ */
+export type Role = 'trainer' | 'client' | 'independent'
 
 /** users/{uid} */
 export interface UserDoc {
@@ -11,8 +17,72 @@ export interface UserDoc {
   email: string
   inviteId?: string
   createdAt: Timestamp
-  /** Fecha en que el cliente aceptó la política de privacidad (RGPD). */
+  /** Fecha en que aceptó la política de privacidad (RGPD). */
   privacyAcceptedAt?: Timestamp
+}
+
+/**
+ * clientProfiles/{uid del cliente}: ficha inicial que rellena el propio cliente.
+ * Su entrenador la lee pero no la cambia; sus observaciones van aparte (clientPrivate).
+ */
+export interface ClientIntakeDoc {
+  /** Entrenador que puede leerla (copiado de clients/{uid} al guardar). */
+  trainerId: string
+  // Datos personales
+  fullName: string
+  /** AAAA-MM-DD */
+  birthDate: string
+  sex: Sex | ''
+  heightCm: number | null
+  weightKg: number | null
+  phone: string
+  // Información deportiva
+  sport: string
+  level: ClientLevel
+  experience: string
+  goals: string
+  /** Días por semana que entrena ahora. */
+  frequency: string
+  availability: string
+  // Salud y entrenamiento
+  pastInjuries: string
+  currentInjuries: string
+  limitations: string
+  pain: string
+  avoidExercises: string
+  otherNotes: string
+  // Hábitos y preferencias
+  sleepHours: number | null
+  dailyActivity: '' | 'low' | 'moderate' | 'high'
+  preferences: string
+  equipment: string
+  /** Primera vez que la completó. */
+  completedAt: Timestamp
+  updatedAt: Timestamp
+}
+
+/**
+ * performanceTests/{id}: un resultado de una prueba de rendimiento (catálogo en lib/performance.ts).
+ * athleteId: de quién es la prueba. trainerId: quién más puede verla (su entrenador; o él mismo si no tiene).
+ */
+export interface PerformanceTestDoc {
+  athleteId: string
+  trainerId: string
+  createdBy: string
+  /** Clave del test en el catálogo, p. ej. «sprint10». */
+  test: string
+  category: string
+  /** AAAA-MM-DD */
+  date: string
+  /** Resultado principal en la unidad del test. */
+  value: number
+  /** Datos extra según el test (carga, repeticiones, lado izquierdo/derecho, peso corporal…). */
+  extra: Record<string, number>
+  /** Ejercicio o variante (en fuerza: «Sentadilla trasera»). */
+  label: string
+  notes: string
+  createdAt: Timestamp
+  updatedAt: Timestamp
 }
 
 export type InviteStatus = 'pending' | 'used' | 'revoked'
@@ -82,6 +152,8 @@ export interface BodyMeasurementDoc {
   /** Pliegues en mm. */
   skinfolds: Skinfolds
   notes: string
+  /** Quién la registró (si falta, el entrenador). El cliente solo puede cambiar las suyas. */
+  createdBy?: string
   createdAt: Timestamp
   updatedAt: Timestamp
 }

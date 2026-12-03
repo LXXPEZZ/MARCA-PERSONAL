@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { Field, TextArea } from '../../components/ui/Field'
+import { Field } from '../../components/ui/Field'
 import { Icon } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
 import { Spinner } from '../../components/ui/Spinner'
@@ -14,13 +14,12 @@ import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
 import { ClientProgramsCard } from '../programs/ClientProgramsCard'
 import { SessionsPanel } from '../workout/SessionsPanel'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
-import { JumpSection } from '../jump/JumpSection'
-import { VelocitySection } from '../jump/VelocitySection'
-import { clientToEdit, levelLabel, saveClient, setClientStatus, useClientDoc, type ClientEdit } from './data'
+import { clientToEdit, levelLabel, saveClient, setClientStatus, useClientDoc, useClientIntake, type ClientEdit } from './data'
+import { emptyIntake, intakeToFields, withIntake } from '../../lib/intake'
+import { IntakeView } from '../client/IntakeView'
 import { ClientPrivateNotes, LatestBody } from './ClientSideCards'
 import { ageAt } from '../../lib/bodycomp'
 import { todayISO } from '../../lib/measurements'
-import type { ClientLevel } from '../../lib/types'
 import { StatusPill } from './StatusPill'
 
 const TIMEZONES = ['Europe/Madrid', 'Atlantic/Canary', 'Europe/Lisbon', 'Europe/London', 'America/Mexico_City', 'America/Bogota', 'America/Argentina/Buenos_Aires']
@@ -29,6 +28,7 @@ export function ClientDetailPage() {
   const { clientId = '' } = useParams()
   const { user } = useTrainer()
   const { data: client, loading, error } = useClientDoc(clientId)
+  const intake = useClientIntake(clientId)
   const [form, setForm] = useState<ClientEdit | null>(null)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
@@ -51,8 +51,12 @@ export function ClientDetailPage() {
 
   const original = clientToEdit(client)
   const dirty = (Object.keys(form) as (keyof ClientEdit)[]).some((k) => form[k] !== original[k])
-  const age = form.birthDate ? ageAt(form.birthDate, todayISO()) : null
-  const savedAge = client.birthDate ? ageAt(client.birthDate, todayISO()) : null
+  const birthDate = intake.data?.birthDate || client.birthDate
+  const level = intake.data?.level || client.level
+  const savedAge = birthDate ? ageAt(birthDate, todayISO()) : null
+  // Datos que el entrenador apuntó antes de que el cliente rellenara su ficha (se le ofrecen al cliente para revisarlos).
+  const legacy = emptyIntake(client, client.displayName)
+  const hasLegacy = [legacy.birthDate, legacy.sex, legacy.phone, legacy.sport, legacy.level, legacy.goals, legacy.availability, legacy.pastInjuries, legacy.equipment].some(Boolean)
   const set = <K extends keyof ClientEdit>(key: K, value: ClientEdit[K]) => setForm({ ...form, [key]: value })
 
   async function onSave(e: FormEvent) {
@@ -99,78 +103,68 @@ export function ClientDetailPage() {
         <h1 className="text-3xl font-extrabold tracking-tight">{client.displayName}</h1>
         <StatusPill status={client.status} />
         <p className="w-full text-sm text-muted">
-          {[savedAge != null ? `${savedAge} años` : null, client.level ? levelLabel[client.level] : null, `Cliente desde ${formatDate(client.startDate)}`]
+          {[savedAge != null ? `${savedAge} años` : null, level ? levelLabel[level] : null, `Cliente desde ${formatDate(client.startDate)}`]
             .filter(Boolean)
             .join(' · ')}
         </p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card>
-          <form onSubmit={onSave} className="flex flex-col gap-4">
-            <h2 className="text-lg font-bold">Ficha</h2>
-            <FormGroup title="Datos personales">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nombre y apellidos" value={form.displayName} maxLength={80} onChange={(e) => set('displayName', e.target.value)} />
-                <Field label="Teléfono (opcional)" type="tel" inputMode="tel" value={form.phone} maxLength={30} onChange={(e) => set('phone', e.target.value.replace(/[^0-9+() .-]/g, ''))} />
-                <Select label="Sexo" value={form.sex} onChange={(v) => set('sex', v as ClientEdit['sex'])} options={[['', 'Sin indicar'], ['female', 'Mujer'], ['male', 'Hombre']]} />
-                <Field
-                  label="Fecha de nacimiento"
-                  type="date"
-                  value={form.birthDate}
-                  min="1900-01-01"
-                  max={todayISO()}
-                  hint={age != null ? `${age} años` : 'La edad se calcula sola.'}
-                  onChange={(e) => set('birthDate', e.target.value)}
-                />
-              </div>
-            </FormGroup>
-            <FormGroup title="Entrenamiento">
-              <Select
-                label="Nivel de entrenamiento"
-                value={form.level}
-                onChange={(v) => set('level', v as ClientLevel)}
-                options={(Object.keys(levelLabel) as ClientLevel[]).map((k) => [k, levelLabel[k]])}
-              />
-              <TextArea label="Objetivos" value={form.goals} maxLength={2000} placeholder="Ej.: ganar fuerza en básicos, preparar una carrera de 10 km…" onChange={(e) => set('goals', e.target.value)} />
-              <TextArea label="Disponibilidad" value={form.availability} maxLength={1000} placeholder="Ej.: lunes, miércoles y viernes por la tarde, 1 hora" onChange={(e) => set('availability', e.target.value)} />
-              <TextArea label="Material disponible" value={form.equipment} maxLength={1000} placeholder="Ej.: gimnasio completo, o en casa con mancuernas de 10 kg" onChange={(e) => set('equipment', e.target.value)} />
-              <TextArea label="Historial deportivo" value={form.sportsHistory} maxLength={2000} placeholder="Ej.: fútbol 10 años, 2 años de gimnasio" onChange={(e) => set('sportsHistory', e.target.value)} />
-            </FormGroup>
-            <FormGroup title="Salud">
-              <TextArea
-                label="Lesiones y antecedentes relevantes"
-                value={form.injuries}
-                maxLength={2000}
-                hint="Apunta solo lo necesario para entrenar con seguridad. El cliente puede ver este campo."
-                onChange={(e) => set('injuries', e.target.value)}
-              />
-            </FormGroup>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="tz" className="text-sm font-medium text-muted">
-                Zona horaria
-              </label>
-              <select
-                id="tz"
-                value={form.timezone}
-                onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-                className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
-              >
-                {tzOptions.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz.replace(/_/g, ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {message && <Notice tone={message.tone}>{message.text}</Notice>}
+        <div className="flex flex-col gap-6">
+          <Card className="flex flex-col gap-4">
             <div>
-              <Button type="submit" loading={saving} disabled={!dirty || !form.displayName.trim()}>
-                Guardar cambios
-              </Button>
+              <h2 className="text-lg font-bold">Ficha del cliente</h2>
+              <p className="mt-1 text-xs text-faint">La rellena {client.displayName.split(' ')[0]}. Tú la consultas, pero no la cambias: tus notas van en «Observaciones del entrenador».</p>
             </div>
-          </form>
-        </Card>
+            {intake.loading ? (
+              <Spinner label="Cargando ficha…" />
+            ) : intake.data ? (
+              <IntakeView data={intakeToFields(intake.data)} doc={intake.data} />
+            ) : (
+              <>
+                <Notice tone="info">Todavía no ha completado su ficha. Se le pedirá la próxima vez que entre en la app.</Notice>
+                {hasLegacy && (
+                  <>
+                    <p className="text-sm text-muted">Datos que apuntaste antes (se le mostrarán rellenados para que los revise):</p>
+                    <IntakeView data={legacy} />
+                  </>
+                )}
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <form onSubmit={onSave} className="flex flex-col gap-4">
+              <h2 className="text-lg font-bold">Gestión</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nombre que ves en la app" value={form.displayName} maxLength={80} onChange={(e) => set('displayName', e.target.value)} />
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="tz" className="text-sm font-medium text-muted">
+                    Zona horaria
+                  </label>
+                  <select
+                    id="tz"
+                    value={form.timezone}
+                    onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                    className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+                  >
+                    {tzOptions.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz.replace(/_/g, ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {message && <Notice tone={message.tone}>{message.text}</Notice>}
+              <div>
+                <Button type="submit" loading={saving} disabled={!dirty || !form.displayName.trim()}>
+                  Guardar cambios
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
 
         <div className="flex flex-col gap-4">
           <Card className="flex flex-col gap-3">
@@ -229,42 +223,21 @@ export function ClientDetailPage() {
 
       <ClientProgramsCard trainerId={user.uid} clientId={client.id} clientName={client.displayName.split(' ')[0]} />
       <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
-      <MeasurementsPanel client={client} trainerId={user.uid} />
-      <JumpSection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" clientName={client.displayName.split(' ')[0]} />
-      <VelocitySection clientId={client.id} trainerId={user.uid} viewerId={user.uid} role="trainer" />
-      <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
-    </div>
-  )
-}
-
-function FormGroup({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-4 border-t border-line pt-4">
-      <legend className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">{title}</legend>
-      {children}
-    </fieldset>
-  )
-}
-
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
-  const id = label.toLowerCase().replace(/[^a-z]+/g, '-')
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-muted">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-12 rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+      <MeasurementsPanel client={withIntake(client.id, client, intake.data)} trainerId={user.uid} />
+      <Link
+        to={`/entrenador/rendimiento?cliente=${client.id}`}
+        className="flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
       >
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+          <Icon name="activity" size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Rendimiento</span>
+          <span className="block text-sm text-muted">Fuerza, potencia, velocidad, agilidad, resistencia y movilidad, con saltos y velocidad medidos con cámara.</span>
+        </span>
+        <Icon name="back" size={18} className="rotate-180 text-faint" />
+      </Link>
+      <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { db } from '../../lib/firebase'
-import type { ClientDoc, ClientLevel, ClientPrivateDoc, ClientStatus, InviteDoc, WithId } from '../../lib/types'
+import type { ClientDoc, ClientIntakeDoc, ClientLevel, ClientPrivateDoc, ClientStatus, InviteDoc, WithId } from '../../lib/types'
 
 type Loadable<T> = { data: T; loading: boolean; error: boolean }
 
@@ -96,6 +96,21 @@ export const levelLabel: Record<ClientLevel, string> = {
   intermediate: 'Intermedio',
   advanced: 'Avanzado',
   competitive: 'Competición',
+}
+
+/** Ficha que rellena el propio cliente (solo lectura para el entrenador). null si aún no la ha completado. */
+export function useClientIntake(clientId: string): Loadable<ClientIntakeDoc | null> {
+  const [state, setState] = useState<Loadable<ClientIntakeDoc | null>>({ data: null, loading: true, error: false })
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, 'clientProfiles', clientId),
+        (snap) => setState({ data: snap.exists() ? (snap.data() as ClientIntakeDoc) : null, loading: false, error: false }),
+        () => setState({ data: null, loading: false, error: true }),
+      ),
+    [clientId],
+  )
+  return state
 }
 
 /** Notas privadas del entrenador sobre un cliente (el cliente no puede leerlas). */

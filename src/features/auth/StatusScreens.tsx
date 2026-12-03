@@ -1,12 +1,6 @@
-import { EnterInviteCode } from './RegisterPage'
 import { Button } from '../../components/ui/Button'
 import { AuthShell } from './AuthShell'
 import { logout } from './AuthProvider'
-
-/** Ha entrado (por ejemplo con Google) pero aún no está vinculado a ningún entrenador. */
-export function NoProfileScreen() {
-  return <EnterInviteCode signedIn />
-}
 
 export function NoAccessScreen() {
   return (
