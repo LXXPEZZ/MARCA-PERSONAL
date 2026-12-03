@@ -36,6 +36,11 @@ export function useSession(id: string): Loadable<WithId<SessionDoc> | null> & { 
 export function useSessions(clientId: string, trainerId?: string): Loadable<WithId<SessionDoc>[]> {
   const [state, setState] = useState<Loadable<WithId<SessionDoc>[]>>({ data: [], loading: true, error: false })
   useEffect(() => {
+    // Sin persona (p. ej. el entrenador para sí mismo, que no registra entrenos): no se consulta nada.
+    if (!clientId) {
+      setState({ data: [], loading: false, error: false })
+      return
+    }
     const filters: QueryConstraint[] = [where('clientId', '==', clientId)]
     if (trainerId) filters.push(where('trainerId', '==', trainerId))
     return onSnapshot(

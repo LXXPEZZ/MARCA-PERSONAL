@@ -221,7 +221,7 @@ service cloud.firestore {
     }
 
     function validMeasurement(data) {
-      return data.keys().hasOnly(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'scaleFatPercent', 'muscleMassKg', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdAt', 'updatedAt'])
         && (!('createdBy' in data) || data.createdBy is string)
         && isDateStr(data.date, false)
@@ -233,6 +233,9 @@ service cloud.firestore {
         && optNum(data.armCm, 10, 80)
         && optNum(data.thighCm, 20, 120)
         && validSkinfolds(data.skinfolds)
+        // Opcionales: lo que marca una báscula de bioimpedancia.
+        && (!('scaleFatPercent' in data) || optNum(data.scaleFatPercent, 2, 70))
+        && (!('muscleMassKg' in data) || optNum(data.muscleMassKg, 5, 150))
         && isStr(data.notes, 0, 1000)
         && data.updatedAt == request.time;
     }
@@ -248,6 +251,12 @@ service cloud.firestore {
           (request.resource.data.trainerId == uid()
             && request.resource.data.get('createdBy', uid()) == uid()
             && ownsClient(request.resource.data.clientId))
+          ||
+          // El entrenador, para sí mismo (su progreso personal).
+          (isTrainer()
+            && request.resource.data.clientId == uid()
+            && request.resource.data.trainerId == uid()
+            && request.resource.data.get('createdBy', '') == uid())
           ||
           // El propio cliente, con su entrenador para que pueda verlas.
           (request.resource.data.clientId == uid()
@@ -729,6 +738,52 @@ service cloud.firestore {
 
       allow delete: if signedIn()
         && (resource.data.createdBy == uid() || (isTrainer() && resource.data.trainerId == uid()));
+    }
+
+    // ---------- Objetivos personales ----------
+    // goals/{id}: un objetivo de una persona (p. ej. CMJ a 40 cm). Si va enlazado a una prueba o a una medida,
+    // el valor actual se calcula en la app con sus registros; si es manual, se guarda en currentValue.
+    // Lo gestionan la propia persona y su entrenador. Nadie más lo ve.
+    function validGoal(data) {
+      return data.keys().hasOnly(['athleteId', 'trainerId', 'createdBy', 'title', 'source', 'ref', 'unit', 'better', 'startValue', 'targetValue', 'currentValue', 'dueDate', 'status', 'completedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['athleteId', 'trainerId', 'createdBy', 'title', 'source', 'ref', 'unit', 'better', 'startValue', 'targetValue', 'currentValue', 'dueDate', 'status', 'completedAt', 'createdAt', 'updatedAt'])
+        && isStr(data.title, 1, 80)
+        && data.source in ['performance', 'body', 'manual']
+        && isStr(data.ref, 0, 80)
+        && isStr(data.unit, 0, 12)
+        && data.better in ['higher', 'lower']
+        && (data.startValue is int || data.startValue is float) && data.startValue >= -1000 && data.startValue <= 100000
+        && (data.targetValue is int || data.targetValue is float) && data.targetValue >= -1000 && data.targetValue <= 100000
+        && (data.currentValue == null || ((data.currentValue is int || data.currentValue is float) && data.currentValue >= -1000 && data.currentValue <= 100000))
+        && isDateStr(data.dueDate, true)
+        && data.status in ['active', 'completed']
+        && (data.completedAt == null || data.completedAt is timestamp)
+        && data.updatedAt == request.time;
+    }
+
+    function managesGoalOf(athleteId, trainerId) {
+      return (athleteId == uid() && trainerId == myCoach())
+        || (isTrainer() && trainerId == uid() && ownsClient(athleteId));
+    }
+
+    match /goals/{goalId} {
+      allow get, list: if signedIn()
+        && (resource.data.athleteId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow create: if validGoal(request.resource.data)
+        && request.resource.data.createdBy == uid()
+        && request.resource.data.createdAt == request.time
+        && managesGoalOf(request.resource.data.athleteId, request.resource.data.trainerId)
+        && (request.resource.data.athleteId != uid() || myAccessActive());
+
+      allow update: if validGoal(request.resource.data)
+        && request.resource.data.athleteId == resource.data.athleteId
+        && request.resource.data.trainerId == resource.data.trainerId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && managesGoalOf(resource.data.athleteId, resource.data.trainerId);
+
+      allow delete: if signedIn() && managesGoalOf(resource.data.athleteId, resource.data.trainerId);
     }
   }
 }

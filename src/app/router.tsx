@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate, createBrowserRouter } from 'react-router-dom'
+import { Navigate, createBrowserRouter, useParams } from 'react-router-dom'
 import { ErrorScreen } from './ErrorScreen'
 import { FullScreenLoader } from '../components/ui/Spinner'
 import { useAuth } from '../features/auth/AuthProvider'
@@ -13,7 +13,7 @@ import { EnterInviteCode } from '../features/auth/RegisterPage'
 import { IntakeOnboarding } from '../features/client/IntakeOnboarding'
 import { IndependentProfile } from '../features/independent/IndependentProfile'
 import { PerformancePage } from '../features/performance/PerformancePage'
-import { ClientProgressPage, ProgressPage } from '../features/progress/ProgressPage'
+import { ProgressPage } from '../features/progress/ProgressPage'
 import { IndependentLayout } from './IndependentLayout'
 import { ClientHome } from '../features/client/ClientHome'
 import { ClientProfile } from '../features/client/ClientProfile'
@@ -78,6 +78,12 @@ function IndependentOnly({ children }: { children: ReactNode }) {
   return children
 }
 
+/** Enlace antiguo al progreso de un cliente: ahora está en Progreso, eligiendo al cliente. */
+function ClientProgressRedirect() {
+  const { clientId = '' } = useParams()
+  return <Navigate to={`/entrenador/progreso?cliente=${clientId}`} replace />
+}
+
 export const router = createBrowserRouter([
   { errorElement: <ErrorScreen />, children: [
   { path: '/', element: <Home /> },
@@ -92,7 +98,8 @@ export const router = createBrowserRouter([
       { index: true, element: <TrainerHome /> },
       { path: 'clientes', element: <ClientsPage /> },
       { path: 'clientes/:clientId', element: <ClientDetailPage /> },
-      { path: 'clientes/:clientId/progreso', element: <ClientProgressPage /> },
+      { path: 'clientes/:clientId/progreso', element: <ClientProgressRedirect /> },
+      { path: 'progreso', element: <ProgressPage /> },
       { path: 'ejercicios', element: <LibraryPage /> },
       { path: 'rutinas', element: <ProgramsPage /> },
       { path: 'rutinas/:programId', element: <ProgramEditRoute /> },

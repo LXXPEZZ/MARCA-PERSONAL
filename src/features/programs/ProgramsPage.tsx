@@ -75,11 +75,9 @@ export function ProgramsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {self && (
-            <Button variant="secondary" onClick={() => navigate(`${base}/ejercicios`)}>
-              <Icon name="dumbbell" size={18} /> Mis ejercicios
-            </Button>
-          )}
+          <Button variant="secondary" onClick={() => navigate(`${base}/ejercicios`)}>
+            <Icon name="dumbbell" size={18} /> {self ? 'Mis ejercicios' : 'Biblioteca de ejercicios'}
+          </Button>
           <Button onClick={() => navigate(`${base}/rutinas/nueva`)}>
             <Icon name="plus" size={18} /> Nueva rutina
           </Button>

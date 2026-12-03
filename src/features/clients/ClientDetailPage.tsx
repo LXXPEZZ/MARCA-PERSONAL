@@ -225,7 +225,7 @@ export function ClientDetailPage() {
       <ClientExercisesPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
       <MeasurementsPanel client={withIntake(client.id, client, intake.data)} trainerId={user.uid} />
       <Link
-        to={`/entrenador/clientes/${client.id}/progreso`}
+        to={`/entrenador/progreso?cliente=${client.id}`}
         className="flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
       >
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
@@ -233,7 +233,7 @@ export function ClientDetailPage() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold">Progreso</span>
-          <span className="block text-sm text-muted">Constancia, carga semanal, fuerza por ejercicio, medidas y sensaciones en gráficas.</span>
+          <span className="block text-sm text-muted">Evolución física, actividad, rendimiento, comparativas y objetivos.</span>
         </span>
         <Icon name="back" size={18} className="rotate-180 text-faint" />
       </Link>

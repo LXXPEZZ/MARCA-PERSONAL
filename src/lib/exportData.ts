@@ -29,18 +29,23 @@ export interface ExportFile {
  * mediciones y rendimiento. La persona independiente usa la misma copia (es su propio entrenador), sin invitaciones.
  */
 export async function exportTrainerData(db: Firestore, trainerId: string, independent = false): Promise<ExportFile> {
-  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, exerciseLibrary, programs, programChanges, performanceTests] = await Promise.all([
-    collect(db, 'clients', 'trainerId', trainerId),
+  // La persona independiente es «su propio entrenador», pero las reglas le dejan leer sus registros como persona (por su uid).
+  const person = independent ? 'clientId' : 'trainerId'
+  const [clients, invites, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, exerciseLibrary, programs, programChanges, performanceTests, goals] = await Promise.all([
+    independent
+      ? getDoc(doc(db, 'clients', trainerId)).then((snap) => (snap.exists() ? [{ id: snap.id, ...(toPlain(snap.data()) as Record<string, unknown>) }] : []))
+      : collect(db, 'clients', 'trainerId', trainerId),
     independent ? Promise.resolve([]) : collect(db, 'invites', 'trainerId', trainerId),
-    collect(db, 'clientExercises', 'trainerId', trainerId),
-    collect(db, 'sessions', 'trainerId', trainerId),
-    collect(db, 'bodyMeasurements', 'trainerId', trainerId),
-    collect(db, 'jumpTests', 'trainerId', trainerId),
-    collect(db, 'velocityTests', 'trainerId', trainerId),
+    collect(db, 'clientExercises', person, trainerId),
+    collect(db, 'sessions', person, trainerId),
+    collect(db, 'bodyMeasurements', person, trainerId),
+    collect(db, 'jumpTests', person, trainerId),
+    collect(db, 'velocityTests', person, trainerId),
     collect(db, 'exerciseLibrary', 'trainerId', trainerId),
     collect(db, 'programs', 'trainerId', trainerId),
     collect(db, 'programChanges', 'trainerId', trainerId),
-    collect(db, 'performanceTests', 'trainerId', trainerId),
+    collect(db, 'performanceTests', independent ? 'athleteId' : 'trainerId', trainerId),
+    collect(db, 'goals', independent ? 'athleteId' : 'trainerId', trainerId),
   ])
   // Las notas privadas y las fichas de los clientes no se pueden listar (por seguridad): se piden una a una.
   const one = (col: string) =>
@@ -68,13 +73,14 @@ export async function exportTrainerData(db: Firestore, trainerId: string, indepe
       jumpTests,
       velocityTests,
       performanceTests,
+      goals,
     },
   }
 }
 
 /** Copia de los datos del propio cliente (derecho de portabilidad del RGPD). */
 export async function exportClientData(db: Firestore, clientId: string): Promise<ExportFile> {
-  const [user, client, intake, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, performanceTests, programs] = await Promise.all([
+  const [user, client, intake, clientExercises, sessions, bodyMeasurements, jumpTests, velocityTests, performanceTests, goals, programs] = await Promise.all([
     getDoc(doc(db, 'users', clientId)),
     getDoc(doc(db, 'clients', clientId)),
     getDoc(doc(db, 'clientProfiles', clientId)),
@@ -84,6 +90,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
     collect(db, 'jumpTests', 'clientId', clientId),
     collect(db, 'velocityTests', 'clientId', clientId),
     collect(db, 'performanceTests', 'athleteId', clientId),
+    collect(db, 'goals', 'athleteId', clientId),
     // Las reglas solo dejan al cliente leer sus rutinas activas.
     getDocs(query(collection(db, 'programs'), where('clientId', '==', clientId), where('status', '==', 'active'))).then((snap) =>
       snap.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) })),
@@ -107,6 +114,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
       jumpTests,
       velocityTests,
       performanceTests,
+      goals,
     },
   }
 }

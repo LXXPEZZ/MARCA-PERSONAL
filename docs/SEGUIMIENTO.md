@@ -174,19 +174,29 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   solo lectura; sus notas van aparte en «Observaciones del entrenador». El cliente también puede registrar sus medidas.
 - Reglas: modalidades, ficha, rendimiento y medidas del cliente. 62 pruebas OK (8 nuevas). Prueba completa en ordenador y móvil.
 
-## 03/12/2026 · Seguimiento y gráficas de progreso
+## 03/12/2026 · Mi Progreso (seguimiento y gráficas)
 
-- Sección **Progreso** en el menú del cliente y del independiente (`/cliente/progreso`, `/independiente/progreso`).
-  El entrenador la abre desde la ficha de cada cliente (`/entrenador/clientes/:id/progreso`).
-- **Resumen:** entrenos de las últimas 4 semanas (frente a las 4 anteriores), media por semana, racha de semanas seguidas
-  entrenando y volumen (kg × repeticiones de las series hechas).
-- **Carga semanal:** entrenamientos y volumen por semana, últimas 12 semanas.
-- **Fuerza por ejercicio:** 1RM estimado con la mejor serie de cada día (de 1 a 12 repeticiones); última, mejora desde el
-  principio y mejor marca. Los ejercicios con el mismo nombre se agrupan aunque cambien mayúsculas o tildes.
-- **Medidas corporales:** peso, % de grasa, masa magra, cintura y suma de pliegues en el tiempo.
-- **Sensaciones:** media de energía, sueño, agujetas y estrés de los últimos 28 días frente a los 28 anteriores.
-- Todo se calcula en el navegador con los entrenos y medidas que ya se leían (`src/lib/progress.ts`): sin colecciones
-  nuevas, sin cambios en las reglas y sin lecturas extra que cuesten. Las fotos de progreso quedan aparcadas.
-- En el independiente, «Ejercicios» sale del menú y se abre con el botón «Mis ejercicios» de Rutinas (cinco apartados caben
-  mejor en el móvil). Las gráficas se han movido a `src/components/charts/` para compartirlas.
-- 65 pruebas OK (3 nuevas para los cálculos). Prueba completa en ordenador y móvil, sin errores en consola.
+- Sección **Progreso** en el menú de las tres modalidades. El entrenador ve «Yo» o elige a un cliente vinculado
+  (también desde la ficha del cliente). Pestañas: Resumen · Físico · Entrenamiento · Rendimiento · Objetivos, y periodo
+  de 7 días, 30 días, 3 meses, 6 meses, 1 año o todo. Todo se lee en vivo: al registrar algo, las gráficas cambian solas.
+- **Resumen:** peso actual (frente al registro anterior), entrenamientos del periodo (frente al anterior), pruebas de
+  rendimiento y última evaluación, objetivos activos/completados con su progreso medio, radar y últimas pruebas.
+- **Físico:** peso con línea de objetivo, composición corporal (grasa y masa magra con pliegues, y nuevos campos
+  opcionales de báscula de bioimpedancia: % de grasa y masa muscular, guardados tal cual), perímetros y comparación
+  de dos fechas. Nada se calcula si no hay medición real.
+- **Entrenamiento:** entrenos, series, volumen y tiempo por semana o mes; mapa de actividad (días entrenados y de descanso
+  desde el primer entreno); fuerza por ejercicio (1RM estimado) y sensaciones. Solo cuentan los entrenos terminados.
+- **Rendimiento:** lee las pruebas de RENDIMIENTO (no hay otro registro). Radar de 6 capacidades, comparación de dos
+  evaluaciones (inicial, actual, diferencia, % y si mejora según la prueba: en tiempos, bajar es mejorar) y evolución
+  de cada prueba, con la potencia estimada en los saltos con peso corporal.
+- **Puntuación del radar (0-100):** en cada prueba, último resultado hasta la fecha frente a la mejor marca personal
+  (resultado ÷ mejor × 100 si más es mejor; mejor ÷ resultado × 100 si menos es mejor). La capacidad es la media de sus
+  pruebas. Sin baremos de población. Sin pruebas: «Sin datos». Valores ≤ 0 no entran. Código: `radarScores` en `src/lib/progress.ts`.
+- **Objetivos** (colección nueva `goals`): enlazados a una prueba o a una medida (el valor actual sale del último
+  registro) o manuales. Inicial, objetivo, fecha, barra de progreso, completar/reabrir, editar y borrar. Los gestionan la
+  propia persona y su entrenador; nadie más los ve.
+- Reglas: `goals`, medidas propias del entrenador (`clientId` = su uid) y campos de báscula en `bodyMeasurements`.
+- Arreglado: «Exportar todo» fallaba en la modalidad independiente (consultaba como entrenador). Ahora incluye los objetivos.
+- En el menú del entrenador y del independiente, «Ejercicios» se abre desde Rutinas para que quepa «Progreso» en el móvil.
+- Sin librerías nuevas: las gráficas (líneas, barras, radar y mapa de actividad) son SVG propios.
+- 71 pruebas OK (9 nuevas). Prueba completa en el navegador (independiente, entrenador «Yo» y cliente, sin datos, móvil).
