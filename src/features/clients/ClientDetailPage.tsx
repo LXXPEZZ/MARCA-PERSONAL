@@ -12,6 +12,7 @@ import type { ClientStatus } from '../../lib/types'
 import { useTrainer } from '../auth/AuthProvider'
 import { ClientExercisesPanel } from '../exercises/ClientExercisesPanel'
 import { ClientProgramsCard } from '../programs/ClientProgramsCard'
+import { ClientNutritionCard } from '../nutrition/ClientNutritionCard'
 import { SessionsPanel } from '../workout/SessionsPanel'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
 import { clientToEdit, levelLabel, saveClient, setClientStatus, useClientDoc, useClientIntake, type ClientEdit } from './data'
@@ -250,6 +251,7 @@ export function ClientDetailPage() {
         </span>
         <Icon name="back" size={18} className="rotate-180 text-faint" />
       </Link>
+      <ClientNutritionCard clientId={client.id} trainerId={user.uid} client={client} intake={intake.data} />
       <SessionsPanel clientId={client.id} trainerId={user.uid} clientName={client.displayName.split(' ')[0]} />
     </div>
   )

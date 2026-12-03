@@ -8,19 +8,19 @@ import { useMeasurements } from '../measurements/data'
 
 type Loadable<T> = { data: T; loading: boolean; error: boolean }
 
-/** Escucha un documento en vivo. `data` es null si no existe. */
-function useDocLive<T>(collection: string, id: string): Loadable<T | null> {
+/** Escucha un documento en vivo. `data` es null si no existe. Con enabled = false no lee nada. */
+export function useDocLive<T>(collection: string, id: string, enabled = true): Loadable<T | null> {
   const [state, setState] = useState<Loadable<T | null> & { key: string }>({ key: '', data: null, loading: true, error: false })
   const key = `${collection}/${id}`
-  useEffect(
-    () =>
-      onSnapshot(
-        doc(db, collection, id),
-        (snap) => setState({ key, data: snap.exists() ? (snap.data() as T) : null, loading: false, error: false }),
-        () => setState({ key, data: null, loading: false, error: true }),
-      ),
-    [collection, id, key],
-  )
+  useEffect(() => {
+    if (!enabled) return
+    return onSnapshot(
+      doc(db, collection, id),
+      (snap) => setState({ key, data: snap.exists() ? (snap.data() as T) : null, loading: false, error: false }),
+      () => setState({ key, data: null, loading: false, error: true }),
+    )
+  }, [collection, id, key, enabled])
+  if (!enabled) return { data: null, loading: false, error: false }
   return state.key === key ? state : { data: null, loading: true, error: false }
 }
 
