@@ -200,3 +200,36 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - En el menú del entrenador y del independiente, «Ejercicios» se abre desde Rutinas para que quepa «Progreso» en el móvil.
 - Sin librerías nuevas: las gráficas (líneas, barras, radar y mapa de actividad) son SVG propios.
 - 71 pruebas OK (9 nuevas). Prueba completa en el navegador (independiente, entrenador «Yo» y cliente, sin datos, móvil).
+
+## 03/12/2026 · ALM Nutrition, parte 1 (estructura y navegación)
+
+- Propuesta aprobada por Aaron: acento **verde lima solo dentro de ALM Nutrition** (el resto sigue en cobalto) e IA con
+  **Firebase AI Logic + Gemini en su nivel gratuito** (Spark, sin Blaze), con consentimiento aparte para Nutri AI.
+- Sección **Nutrición** en el menú de las tres modalidades (`/<modalidad>/nutricion`). Apartados: Hoy, Plan, Nutri AI,
+  Seguimiento, Compra y Perfil. Mientras no funcionan, cada uno dice «En construcción»: no hay datos ni respuestas simuladas.
+- Código en `src/features/nutrition`. La lista de apartados está en `sections.ts` (cada uno marca si ya funciona).
+- El lima se aplica con la clase `.theme-nutrition` (en `src/index.css`), que cambia los colores de acento solo dentro
+  del módulo. El botón principal usa el nuevo color `on-accent` (blanco sobre cobalto, casi negro sobre lima).
+- Menú del móvil con 6 secciones (entrenador e independiente): se ve el nombre de la activa y el resto solo con icono.
+- Sin colecciones ni reglas nuevas todavía (llegan en la parte 3). Sin librerías nuevas.
+
+## 03/12/2026 · ALM Nutrition, parte 2 (cuestionario)
+
+- **Consentimiento explícito** para datos de salud antes de guardar nada (`nutritionConsents`, con fecha y versión). Las reglas
+  no dejan escribir el cuestionario sin él. Nutri AI pedirá un consentimiento aparte.
+- **Cuestionario en 6 apartados** (A Personal, B Objetivos, C Actividad, D Alimentación, E Organización, F Hábitos) con barra de
+  progreso. Se guarda al terminar cada apartado (se puede dejar a medias) y luego se edita apartado por apartado desde
+  «Mi perfil nutricional». Preguntas que aparecen según las respuestas: peso objetivo, competiciones, gravedad de cada alergia,
+  suplementos, avisos ante alergia grave o celiaquía y ante una patología. Edad mínima: 14 años.
+- **Alergias, intolerancias, restricciones, alimentos excluidos y alimentos que no gustan** son preguntas y campos distintos.
+  Alergias con los 14 alérgenos de la UE y su gravedad.
+- **Sin duplicar datos:** peso y altura van a `bodyMeasurements` (una medición nueva solo si cambian; se ven en Progreso).
+  Fecha de nacimiento, sexo, deporte, nivel, sueño y actividad diaria se leen y guardan en la ficha que ya existe
+  (`clientProfiles` en el cliente; `clients` en el independiente para fecha, sexo y nivel). Lo que no tiene otro sitio va a
+  `base` de `nutritionProfiles` (el entrenador, y deporte, sueño y actividad del independiente).
+- Colecciones nuevas, todas con el uid como id y solo legibles y escribibles por su dueño: `nutritionConsents`,
+  `nutritionProfiles`, `nutritionHealth` (datos sensibles aparte) y `activityCalendars` (semana tipo y competiciones; base del
+  futuro Calendario). Lógica en `src/lib/nutrition/`.
+- Política de privacidad: apartado ALM Nutrition.
+- 77 pruebas OK (6 nuevas). Prueba completa en el navegador: cliente en móvil (cuestionario entero y edición), entrenador en
+  ordenador (dejar a medias y continuar) e independiente.

@@ -785,5 +785,151 @@ service cloud.firestore {
 
       allow delete: if signedIn() && managesGoalOf(resource.data.athleteId, resource.data.trainerId);
     }
+
+    // ---------- ALM Nutrition ----------
+    // Datos de nutrición de cada persona. El id del documento es el uid de su dueño y SOLO él los lee y los escribe
+    // (compartir con el entrenador llegará aparte, con permiso expreso por apartado).
+    // Antes de guardar nada hay que dar el consentimiento explícito para tratar datos de salud (nutritionConsents).
+    // Peso y altura no se guardan aquí: van a bodyMeasurements. La ficha de base se reutiliza (clientProfiles / clients).
+
+    // Tiene una modalidad elegida y su acceso está activo.
+    function nutritionUser(ownerId) {
+      return signedIn()
+        && ownerId == uid()
+        && exists(docPath('users', uid()))
+        && myAccessActive();
+    }
+
+    function hasNutritionConsent() {
+      return exists(docPath('nutritionConsents', uid()))
+        && get(docPath('nutritionConsents', uid())).data.healthDataAt != null;
+    }
+
+    function optBool(value) {
+      return value == null || value is bool;
+    }
+
+    function optInt(value, min, max) {
+      return value == null || (value is int && value >= min && value <= max);
+    }
+
+    function isList(value, max) {
+      return value is list && value.size() <= max;
+    }
+
+    // Un consentimiento: vacío (no dado o retirado), dado ahora o el mismo que ya había.
+    function consentTime(field) {
+      return request.resource.data[field] == null
+        || request.resource.data[field] == request.time
+        || (resource != null && request.resource.data[field] == resource.data[field]);
+    }
+
+    match /nutritionConsents/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && request.resource.data.keys().hasOnly(['healthDataAt', 'healthDataVersion', 'aiAt', 'aiVersion', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['healthDataAt', 'healthDataVersion', 'aiAt', 'aiVersion', 'updatedAt'])
+        && consentTime('healthDataAt')
+        && consentTime('aiAt')
+        && isStr(request.resource.data.healthDataVersion, 0, 20)
+        && isStr(request.resource.data.aiVersion, 0, 20)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
+    function validNutritionBase(b) {
+      return b is map
+        && b.keys().hasOnly(['birthDate', 'sex', 'sport', 'level', 'sleepHours', 'dailyActivity'])
+        && isDateStr(b.get('birthDate', ''), true)
+        && b.get('sex', '') in ['', 'male', 'female']
+        && isStr(b.get('sport', ''), 0, 200)
+        && b.get('level', '') in ['', 'beginner', 'intermediate', 'advanced', 'competitive']
+        && optNum(b.get('sleepHours', null), 0, 16)
+        && b.get('dailyActivity', '') in ['', 'low', 'moderate', 'high'];
+    }
+
+    function validNutritionProfile(d) {
+      return d.keys().hasOnly(['base', 'weightTrend', 'targetWeightKg', 'goals', 'activity', 'food', 'organization', 'habits', 'step', 'completedAt', 'updatedAt'])
+        && d.keys().hasAll(['base', 'weightTrend', 'targetWeightKg', 'goals', 'activity', 'food', 'organization', 'habits', 'step', 'completedAt', 'updatedAt'])
+        && validNutritionBase(d.base)
+        && d.weightTrend in ['', 'losing', 'stable', 'gaining', 'unknown']
+        && optNum(d.targetWeightKg, 20, 300)
+        && isList(d.goals, 7)
+        && d.goals.toSet().difference(['fat_loss', 'muscle_gain', 'recomposition', 'maintenance', 'performance', 'recovery', 'habits'].toSet()).size() == 0
+        && d.activity is map
+        && d.activity.keys().hasOnly(['sessionMinutes', 'trainingTime', 'competes'])
+        && d.activity.keys().hasAll(['sessionMinutes', 'trainingTime', 'competes'])
+        && optNum(d.activity.sessionMinutes, 0, 600)
+        && d.activity.trainingTime in ['', 'morning', 'midday', 'afternoon', 'evening', 'varies']
+        && optBool(d.activity.competes)
+        && d.food is map
+        && d.food.keys().hasOnly(['mealsPerDay', 'mealTimes', 'favorites', 'dislikes', 'preferences'])
+        && d.food.keys().hasAll(['mealsPerDay', 'mealTimes', 'favorites', 'dislikes', 'preferences'])
+        && optNum(d.food.mealsPerDay, 1, 8)
+        && isStr(d.food.mealTimes, 0, 300)
+        && isList(d.food.favorites, 30) && isList(d.food.dislikes, 30) && isList(d.food.preferences, 20)
+        && d.organization is map
+        && d.organization.keys().hasOnly(['cookingTime', 'budget', 'whoCooks', 'eatsOut', 'portable'])
+        && d.organization.keys().hasAll(['cookingTime', 'budget', 'whoCooks', 'eatsOut', 'portable'])
+        && d.organization.cookingTime in ['', 'none', 'short', 'medium', 'long']
+        && d.organization.budget in ['', 'low', 'medium', 'high']
+        && d.organization.whoCooks in ['', 'me', 'other', 'shared']
+        && d.organization.eatsOut in ['', 'rarely', 'sometimes', 'often', 'daily']
+        && optBool(d.organization.portable)
+        && d.habits is map
+        && d.habits.keys().hasOnly(['waterLiters', 'hunger', 'satiety', 'otherHabits'])
+        && d.habits.keys().hasAll(['waterLiters', 'hunger', 'satiety', 'otherHabits'])
+        && optNum(d.habits.waterLiters, 0, 10)
+        && scale5(d.habits.hunger) && scale5(d.habits.satiety)
+        && isStr(d.habits.otherHabits, 0, 1000)
+        && d.step is int && d.step >= 1 && d.step <= 6
+        && d.updatedAt == request.time;
+    }
+
+    match /nutritionProfiles/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && hasNutritionConsent()
+        && validNutritionProfile(request.resource.data)
+        // La fecha en que se terminó por primera vez no se puede cambiar una vez puesta.
+        && (resource == null || resource.data.completedAt == null
+          ? (request.resource.data.completedAt == null || request.resource.data.completedAt == request.time)
+          : request.resource.data.completedAt == resource.data.completedAt);
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
+    match /nutritionHealth/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && hasNutritionConsent()
+        && request.resource.data.keys().hasOnly(['allergies', 'intolerances', 'restrictions', 'restrictionNotes', 'excluded', 'usesSupplements', 'supplements', 'clinical', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['allergies', 'intolerances', 'restrictions', 'restrictionNotes', 'excluded', 'usesSupplements', 'supplements', 'clinical', 'updatedAt'])
+        && isList(request.resource.data.allergies, 20)
+        && isList(request.resource.data.intolerances, 20)
+        && isList(request.resource.data.restrictions, 10)
+        && isStr(request.resource.data.restrictionNotes, 0, 300)
+        && isList(request.resource.data.excluded, 30)
+        && optBool(request.resource.data.usesSupplements)
+        && isList(request.resource.data.supplements, 20)
+        && optBool(request.resource.data.clinical)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
+    // Semana tipo y competiciones. Hoy la usa nutrición; será la base del Calendario.
+    match /activityCalendars/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && request.resource.data.keys().hasOnly(['week', 'competitions', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['week', 'competitions', 'updatedAt'])
+        && request.resource.data.week is list && request.resource.data.week.size() == 7
+        && isList(request.resource.data.competitions, 30)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && ownerId == uid();
+    }
   }
 }

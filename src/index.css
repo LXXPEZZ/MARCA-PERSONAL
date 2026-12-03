@@ -16,6 +16,8 @@
   --color-accent: #4f7cff;
   --color-accent-strong: #3d6bf5;
   --color-accent-soft: rgb(79 124 255 / 0.14);
+  /* Texto sobre un relleno de acento (botón principal). */
+  --color-on-accent: #ffffff;
 
   --color-success: #3dd68c;
   --color-warning: #f5b841;
@@ -90,6 +92,14 @@
       linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
     background-size: 56px 56px;
     mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+  }
+  /* ALM Nutrition: mismo sistema, con verde lima como acento solo dentro del módulo.
+     Sobre el lima, el texto va oscuro para que se lea bien. */
+  .theme-nutrition {
+    --color-accent: #a3e635;
+    --color-accent-strong: #a3e635;
+    --color-accent-soft: rgb(163 230 53 / 0.12);
+    --color-on-accent: #111315;
   }
   /* Retrasos escalonados para que los elementos entren uno detrás de otro. */
   .delay-1 { animation-delay: 60ms; }
