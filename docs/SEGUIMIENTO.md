@@ -141,3 +141,17 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Al marcar una serie como hecha sin escribir las repeticiones, se apuntan las planificadas si son un número fijo (antes quedaban vacías).
 - Reglas: `wellness` validado (cada valor vacío o entero del 1 al 5). 52 pruebas OK (1 nueva). Flujo antiguo sin conexión sigue OK.
 - Fase 3 del plan (acceso): ya estaba hecha; las invitaciones de entrenador no se hacen porque la app es solo para Aaron.
+
+## 03/12/2026 · Evolución, paso 7: dashboard del entrenador
+
+- **Resumen:** clientes activos (con invitaciones pendientes), entrenos esta semana (y diferencia con la anterior),
+  cuántos clientes han entrenado esta semana y rutinas activas.
+- **Necesitan atención:** clientes con 7 días o más sin entrenar, con sensaciones a vigilar en su último entreno
+  (poca energía o sueño, muchas agujetas o estrés) o sin rutina activa. Cada aviso lleva a la ficha o a crear la rutina.
+  Los clientes dados de alta hace menos de una semana no se marcan todavía.
+- **Actividad:** entrenamientos terminados en los últimos 7 días y en las últimas 4 semanas (lunes a domingo).
+- **Entrenando ahora** y **Últimos entrenamientos** con series, kilos, observaciones y sensaciones.
+- Para no gastar lecturas, el panel solo lee las sesiones de las últimas 4 semanas y calcula todo en el navegador
+  (`src/lib/dashboard.ts`). Necesita un índice nuevo de Firestore (`sessions`: trainerId + startedAt) que se crea al publicar;
+  tarda unos minutos y, mientras, la actividad puede salir con error.
+- 54 pruebas OK (2 nuevas: el cálculo del panel y que la consulta por fechas solo devuelve sesiones propias).
