@@ -18,6 +18,7 @@ import { useMyPrograms } from '../programs/data'
 import { ExerciseItem } from '../exercises/ExerciseItem'
 import { useSessions } from '../workout/data'
 import { SessionCard } from '../workout/SessionCard'
+import { SheetsPanel } from '../sheets/SheetsPanel'
 
 export function ClientHome() {
   const { user, profile, client, base, mode, trainerId } = useAthlete()
@@ -91,6 +92,7 @@ export function ClientHome() {
             <span id="mi-rutina">Tu rutina</span>
           </Eyebrow>
           <ClientProgramView programs={programs.data} onStart={onStartDay} disabled={sessions.loading || !!current} />
+          {!self && <SheetsPanel uid={user.uid} role="client" displayName={profile.displayName} email={profile.email || user.email || ''} />}
         </section>
       )}
 

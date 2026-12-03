@@ -11,6 +11,7 @@ import { PROGRAM_STATUS, countExercises, type ProgramDoc, type ProgramStatus } f
 import type { WithId } from '../../lib/types'
 import { useCoach } from '../auth/AuthProvider'
 import { useTrainerClients } from '../clients/data'
+import { SheetsPanel } from '../sheets/SheetsPanel'
 import { usePrograms } from './data'
 import { ProgramEditPage } from './ProgramEditPage'
 
@@ -54,7 +55,7 @@ export function ProgramRow({ program, subtitle, base = '/entrenador' }: { progra
 
 /** Lista de rutinas asignadas y plantillas del entrenador. */
 export function ProgramsPage() {
-  const { user, base, mode } = useCoach()
+  const { user, profile, base, mode } = useCoach()
   const self = mode === 'independent'
   const navigate = useNavigate()
   const programs = usePrograms(user.uid)
@@ -83,6 +84,8 @@ export function ProgramsPage() {
           </Button>
         </div>
       </header>
+
+      <SheetsPanel uid={user.uid} role={mode} displayName={profile.displayName} email={profile.email || user.email || ''} />
 
       <div className="flex gap-2" role="tablist" aria-label="Tipo de rutina">
         {(
