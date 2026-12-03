@@ -42,6 +42,7 @@ import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } fr
 import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 import { ageFrom, formFromDocs, giveHealthConsent, saveQuestionnaireStep, validateStep, type NutritionOwner, type QuestionnaireForm } from '../src/lib/nutrition/profile'
+import { deleteNutritionData, saveNutritionShare } from '../src/lib/nutrition/sharing'
 
 let env: RulesTestEnvironment
 
@@ -1386,5 +1387,106 @@ describe('ALM Nutrition: consentimiento y cuestionario', () => {
     expect(validateStep(3, form(owner, { allergies: [{ code: 'other', label: ' ', severity: '' }] }))).toHaveProperty('allergy0')
     expect(validateStep(0, form(owner))).toEqual({})
     expect(ageFrom('2000-12-31', new Date(2026, 11, 3))).toBe(25)
+  })
+})
+
+describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
+  const NOBODY = { weightKg: null, heightCm: null }
+
+  async function seedClient(uid: string, trainerId = TRAINER, status = 'active') {
+    await seed(`users/${uid}`, { role: 'client', displayName: uid, email: `${uid}@test.com`, createdAt: Timestamp.now() })
+    await seed(`clients/${uid}`, { trainerId, displayName: uid, email: `${uid}@test.com`, status, startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  /** Cliente con consentimiento, cuestionario (paso de actividad) y datos de salud guardados. */
+  async function clientWithNutrition(uid: string) {
+    await seedClient(uid)
+    await seed(`clientProfiles/${uid}`, { ...emptyIntake(null, uid), birthDate: '1998-04-02', sex: 'male', goals: 'Rendimiento', sport: 'Fútbol', trainerId: TRAINER, completedAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const me = db(uid, `${uid}@test.com`)
+    const intake = (await getDoc(doc(me, 'clientProfiles', uid))).data() as never
+    const owner: NutritionOwner = { uid, role: 'client', coachId: TRAINER, intake, client: null }
+    const f = { ...formFromDocs(owner, null, null, null, NOBODY), birthDate: '1998-04-02', heightCm: '180', weightKg: '76', goals: ['performance'] } as QuestionnaireForm
+    await giveHealthConsent(me, uid, null)
+    await saveQuestionnaireStep(me, owner, 2, f, null, NOBODY, false)
+    await saveQuestionnaireStep(me, owner, 3, { ...f, allergies: [{ code: 'peanut', label: '', severity: 'severe' }] }, null, NOBODY, false)
+    return me
+  }
+
+  it('el entrenador solo lee lo que el cliente comparte, y por apartados', async () => {
+    const nico = await clientWithNutrition('nico')
+    const coach = db(TRAINER, 'aaron@test.com')
+    // Puede comprobar si su cliente le comparte algo aunque aún no exista el permiso.
+    await assertSucceeds(getDoc(doc(coach, 'nutritionShares', 'nico')))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionShares', 'nico')))
+
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: false }))
+    await assertSucceeds(getDoc(doc(coach, 'nutritionShares', 'nico')))
+    await assertSucceeds(getDoc(doc(coach, 'nutritionProfiles', 'nico')))
+    await assertSucceeds(getDoc(doc(coach, 'activityCalendars', 'nico')))
+    await assertFails(getDoc(doc(coach, 'nutritionHealth', 'nico')))
+    // Otro entrenador no ve nada.
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionProfiles', 'nico')))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionShares', 'nico')))
+
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: true }))
+    await assertSucceeds(getDoc(doc(coach, 'nutritionHealth', 'nico')))
+    await assertFails(getDoc(doc(coach, 'nutritionProfiles', 'nico')))
+
+    // Solo lectura: no puede cambiar sus datos ni el permiso.
+    await assertFails(updateDoc(doc(coach, 'nutritionHealth', 'nico'), { allergies: [], updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(coach, 'nutritionShares', 'nico'), { trainerId: TRAINER, profile: true, health: true, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(coach, 'nutritionShares', 'nico')))
+
+    // Si el cliente lo quita todo, el permiso desaparece y deja de verlo al momento.
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: false }))
+    expect((await getDoc(doc(nico, 'nutritionShares', 'nico'))).exists()).toBe(false)
+    await assertFails(getDoc(doc(coach, 'nutritionHealth', 'nico')))
+  })
+
+  it('no se puede compartir con otro entrenador, sin consentimiento ni siendo independiente', async () => {
+    const nico = await clientWithNutrition('nico')
+    await assertFails(saveNutritionShare(nico, 'nico', OTHER_TRAINER, { profile: true, health: true }))
+    await assertFails(setDoc(doc(nico, 'nutritionShares', 'nico'), { trainerId: TRAINER, profile: true, health: true, extra: 1, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'nutritionShares', 'nico'), { trainerId: TRAINER, profile: 'sí', health: true, updatedAt: serverTimestamp() }))
+    // Nadie comparte por otra persona.
+    await assertFails(saveNutritionShare(db(TRAINER), 'nico', TRAINER, { profile: true, health: true }))
+
+    await seedClient('ana')
+    await assertFails(saveNutritionShare(db('ana', 'ana@test.com'), 'ana', TRAINER, { profile: true, health: false }))
+
+    const IND = 'ind-lucia'
+    const lucia = db(IND, 'lucia@test.com')
+    await createOwnAccount(lucia, { uid: IND, email: 'lucia@test.com', displayName: 'Lucía', role: 'independent' })
+    await giveHealthConsent(lucia, IND, null)
+    await assertFails(saveNutritionShare(lucia, IND, IND, { profile: true, health: true }))
+  })
+
+  it('si el cliente se da de baja o cambia de entrenador, el antiguo pierde el acceso', async () => {
+    const nico = await clientWithNutrition('nico')
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'disabled', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionHealth', 'nico')))
+    await seedClient('nico', OTHER_TRAINER)
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
+    // El permiso antiguo apunta a otro entrenador: el nuevo tampoco ve nada sin uno nuevo.
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionProfiles', 'nico')))
+  })
+
+  it('retirar el consentimiento borra todo lo de nutrición, pero no las medidas', async () => {
+    const nico = await clientWithNutrition('nico')
+    const owner: NutritionOwner = { uid: 'nico', role: 'client', coachId: TRAINER, intake: (await getDoc(doc(nico, 'clientProfiles', 'nico'))).data() as never, client: null }
+    const f = { ...formFromDocs(owner, null, null, null, NOBODY), birthDate: '1998-04-02', heightCm: '180', weightKg: '76', goals: ['performance'] } as QuestionnaireForm
+    await saveQuestionnaireStep(nico, owner, 0, f, null, NOBODY, false)
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true })
+    await assertSucceeds(deleteNutritionData(nico, 'nico'))
+    for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionShares', 'nutritionConsents'])
+      expect((await getDoc(doc(nico, c, 'nico'))).exists()).toBe(false)
+    expect((await getDocs(query(collection(nico, 'bodyMeasurements'), where('clientId', '==', 'nico')))).size).toBe(1)
+    // El entrenador ya no ve nada y sin consentimiento no se puede volver a guardar.
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
+    await assertFails(saveQuestionnaireStep(nico, owner, 1, f, null, NOBODY, false))
+    // Nadie borra los datos de otra persona.
+    await clientWithNutrition('ana')
+    await assertFails(deleteNutritionData(db(TRAINER), 'ana'))
   })
 })

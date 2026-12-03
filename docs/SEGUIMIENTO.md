@@ -233,3 +233,17 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Política de privacidad: apartado ALM Nutrition.
 - 77 pruebas OK (6 nuevas). Prueba completa en el navegador: cliente en móvil (cuestionario entero y edición), entrenador en
   ordenador (dejar a medias y continuar) e independiente.
+
+## 03/12/2026 · ALM Nutrition, parte 3 (permisos, retirar consentimiento y borrar)
+
+- **Compartir con el entrenador (solo clientes):** en «Mi perfil nutricional» → Privacidad, dos interruptores separados:
+  «Cuestionario y semana de entrenos» y «Alergias y datos de salud». Por defecto no se comparte nada. Se guarda en
+  `nutritionShares/{uid}` (entrenador, dos sí/no y fecha). Si los dos están apagados, el permiso se borra.
+- **El entrenador solo lee lo compartido:** tarjeta «Nutrición» en la ficha del cliente, en solo lectura. Las reglas lo
+  comprueban en el servidor: tiene que ser su entrenador, el cliente tiene que estar activo y el permiso tiene que ser para
+  él. Si el cliente se da de baja o cambia de entrenador, el anterior deja de ver nada. Nunca puede escribir.
+- **Retirar consentimiento y borrar:** borra de una vez cuestionario, salud, semana de entrenos, permisos y consentimiento.
+  Peso y altura se quedan en Medidas (son parte del progreso). Tras borrar, no se puede guardar nada sin volver a aceptar.
+- El independiente y el entrenador no tienen nada que compartir: solo ven la opción de borrar.
+- 81 pruebas OK (4 nuevas). Prueba en el navegador: cliente comparte por partes, entrenador ve solo eso, cliente borra y
+  el entrenador deja de verlo.
