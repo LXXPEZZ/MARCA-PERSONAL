@@ -7,7 +7,7 @@ import { Notice } from '../../../components/ui/Notice'
 import { errorMessage } from '../../../lib/errors'
 import { db } from '../../../lib/firebase'
 import type { NutritionOwner } from '../../../lib/nutrition/profile'
-import { deleteNutritionData, saveNutritionShare, type NutritionShareDoc } from '../../../lib/nutrition/sharing'
+import { deleteNutritionData, saveNutritionShare, type NutritionShare, type NutritionShareDoc } from '../../../lib/nutrition/sharing'
 
 /** Compartir con el entrenador (solo clientes) y borrar los datos de nutrición. */
 export function PrivacyCards({ owner, consentDate }: { owner: NutritionOwner; consentDate: string }) {
@@ -40,8 +40,10 @@ function Toggle({ checked, onChange, title, text, disabled }: { checked: boolean
   )
 }
 
+const NONE: NutritionShare = { profile: false, health: false, plan: false }
+
 function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
-  const [share, setShare] = useState<{ profile: boolean; health: boolean } | null>(null)
+  const [share, setShare] = useState<NutritionShare | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
 
@@ -52,14 +54,14 @@ function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
         (snap) => {
           const d = snap.data() as NutritionShareDoc | undefined
           // Si cambió de entrenador, el permiso antiguo no vale: se muestra como no compartido.
-          setShare(d && d.trainerId === trainerId ? { profile: d.profile, health: d.health } : { profile: false, health: false })
+          setShare(d && d.trainerId === trainerId ? { profile: d.profile, health: d.health, plan: d.plan ?? false } : NONE)
         },
-        () => setShare({ profile: false, health: false }),
+        () => setShare(NONE),
       ),
     [uid, trainerId],
   )
 
-  async function change(next: { profile: boolean; health: boolean }) {
+  async function change(next: NutritionShare) {
     setBusy(true)
     setFailure('')
     try {
@@ -101,6 +103,13 @@ function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
             disabled={busy}
             onChange={(v) => change({ ...share, health: v })}
           />
+          <Toggle
+            title="Plan de comidas"
+            text="Tu semana de comidas con alimentos y cantidades, y tus calorías y macros orientativos."
+            checked={share.plan}
+            disabled={busy}
+            onChange={(v) => change({ ...share, plan: v })}
+          />
         </div>
       )}
       {failure && <Notice tone="error">{failure}</Notice>}
@@ -130,7 +139,7 @@ function DeleteCard({ uid, consentDate }: { uid: string; consentDate: string }) 
       <h3 className="font-display text-lg font-bold">Retirar consentimiento y borrar datos</h3>
       <p className="text-sm text-muted">
         Diste tu consentimiento para tratar tus datos de salud el {consentDate}. Si lo retiras, se borran tu cuestionario, tus datos de salud, tu
-        semana de entrenos y lo que compartes con tu entrenador. Tu peso y tu altura se quedan en Medidas, porque forman parte de tu progreso.
+        semana de entrenos, tu plan de comidas y lo que compartes con tu entrenador. Tu peso y tu altura se quedan en Medidas, porque forman parte de tu progreso.
       </p>
       {confirming ? (
         <div className="flex flex-col gap-3 rounded-xl border border-danger/40 p-4">

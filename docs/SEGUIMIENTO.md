@@ -247,3 +247,22 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - El independiente y el entrenador no tienen nada que compartir: solo ven la opción de borrar.
 - 81 pruebas OK (4 nuevas). Prueba en el navegador: cliente comparte por partes, entrenador ve solo eso, cliente borra y
   el entrenador deja de verlo.
+
+## 04/12/2026 · ALM Nutrition, parte 4 (cálculos, tabla de alimentos y plan)
+
+- **Tabla de alimentos** (`src/lib/nutrition/foods.ts`): 190 alimentos habituales con kcal, proteínas, hidratos, grasas y
+  fibra por 100 g, sacados de USDA SR28 (dominio público; cada fila lleva su número NDB), categoría de la compra, los
+  alérgenos de la UE que contiene y una ración casera («1 huevo = 50 g»). Va dentro de la app: no gasta lecturas.
+- **Filtro de seguridad** (`diet.ts`): alergias, celiaquía, gluten, lactosa, restricciones (vegana, vegetariana, halal…) y
+  alimentos excluidos ocultan el alimento en el buscador, en los cambios y antes de guardar. Lo que no gusta solo avisa.
+  Fructosa, sorbitol e histamina no se filtran solas. Productos envasados: aviso de revisar la etiqueta.
+- **Estimaciones** (`targets.ts`): Mifflin-St Jeor (o Cunningham si hay masa magra medida), actividad diaria, gasto del
+  entreno por METs y objetivo; hidratos por kg según el tipo de día (3 a 9 g/kg), proteínas 1,6-2 g/kg, grasas 20-35 % y
+  agua. Siempre «orientativas», sin bajar del gasto en reposo y sin déficit en menores de 18.
+- **Plan** (`nutritionPlans/{uid}`, un documento por persona): semana de 7 días con las comidas de su cuestionario,
+  alimentos en gramos, barras contra el objetivo del tipo de día, cambiar un alimento por un equivalente (misma familia,
+  misma cantidad de su nutriente principal), copiar un día a otros, notas de preparación y guardado automático.
+- **Hoy**: tipo de día (o competición), estimación del día, comidas de hoy y aviso si se compite mañana.
+- **Compartir**: tercer interruptor «Plan de comidas»; el entrenador lo ve en solo lectura. Borrar datos también borra el plan.
+- La generación con IA aparece como «Aún no disponible» hasta conectar Gemini (falta la clave de App Check).
+- 94 pruebas OK (10 de cálculo en `tests/nutrition.test.ts` y 3 de reglas del plan).

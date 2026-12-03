@@ -2,11 +2,13 @@ import { Card } from '../../components/ui/Card'
 import { Icon } from '../../components/ui/Icon'
 import { Spinner } from '../../components/ui/Spinner'
 import { formFromDocs, latestBody, QUESTIONNAIRE_STEPS } from '../../lib/nutrition/profile'
+import type { NutritionPlanDoc } from '../../lib/nutrition/plan'
 import type { NutritionShareDoc } from '../../lib/nutrition/sharing'
 import type { ActivityCalendarDoc, NutritionHealthDoc, NutritionProfileDoc } from '../../lib/nutrition/types'
 import type { ClientDoc, ClientIntakeDoc } from '../../lib/types'
 import { useMeasurements } from '../measurements/data'
 import { useDocLive } from './data'
+import { PlanWeekView } from './plan/PlanWeekView'
 import { healthSummary, summary } from './profile/Summary'
 
 /**
@@ -29,9 +31,10 @@ export function ClientNutritionCard({
   const profile = useDocLive<NutritionProfileDoc>('nutritionProfiles', clientId, !!s?.profile)
   const calendar = useDocLive<ActivityCalendarDoc>('activityCalendars', clientId, !!s?.profile)
   const health = useDocLive<NutritionHealthDoc>('nutritionHealth', clientId, !!s?.health)
+  const plan = useDocLive<NutritionPlanDoc>('nutritionPlans', clientId, !!s?.plan)
   const measurements = useMeasurements(clientId, trainerId)
   const firstName = client.displayName.split(' ')[0]
-  const loading = share.loading || profile.loading || calendar.loading || health.loading
+  const loading = share.loading || profile.loading || calendar.loading || health.loading || plan.loading
 
   const f = formFromDocs(
     { uid: clientId, role: 'client', coachId: trainerId, intake, client },
@@ -55,7 +58,7 @@ export function ClientNutritionCard({
 
       {loading ? (
         <Spinner label="Cargando…" />
-      ) : !s || (!s.profile && !s.health) ? (
+      ) : !s || (!s.profile && !s.health && !s.plan) ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-sm text-faint">
           {firstName} no comparte su nutrición contigo. Puede activarlo desde ALM Nutrition, en su perfil nutricional.
         </p>
@@ -80,7 +83,13 @@ export function ClientNutritionCard({
               {health.data ? <dl className="grid gap-2 text-sm">{healthSummary(f)}</dl> : <p className="text-sm text-faint">Sin datos todavía.</p>}
             </section>
           )}
-          {s.profile && !s.health && <p className="text-xs text-faint">No comparte sus alergias ni otros datos de salud.</p>}
+          {s.plan && (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">Plan de comidas</h3>
+              {plan.data ? <PlanWeekView week={plan.data.week} /> : <p className="text-sm text-faint">Todavía no ha montado su plan.</p>}
+            </section>
+          )}
+          {(s.profile || s.plan) && !s.health && <p className="text-xs text-faint">No comparte sus alergias ni otros datos de salud.</p>}
         </div>
       )}
     </Card>

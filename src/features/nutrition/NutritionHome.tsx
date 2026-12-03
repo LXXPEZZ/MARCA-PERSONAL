@@ -1,18 +1,18 @@
 import { Link } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
-import { EmptyState } from '../../components/ui/EmptyState'
 import { Icon } from '../../components/ui/Icon'
 import { Spinner } from '../../components/ui/Spinner'
 import { hasHealthConsent } from '../../lib/nutrition/profile'
 import { useAuth } from '../auth/AuthProvider'
-import { useNutritionData } from './data'
+import { useNutritionData, useNutritionOwner } from './data'
+import { TodayCard } from './plan/TodayCard'
 import { NUTRITION_SECTIONS } from './sections'
 
 /** Inicio de ALM Nutrition: resumen del día y acceso a cada apartado. */
 export function NutritionHome() {
   const state = useAuth()
-  const uid = state.status === 'trainer' || state.status === 'client' || state.status === 'independent' ? state.user.uid : ''
-  const data = useNutritionData(uid)
+  const owner = useNutritionOwner()
+  const data = useNutritionData(owner?.uid ?? '')
   const others = NUTRITION_SECTIONS.filter((s) => s.path !== '')
   const done = hasHealthConsent(data.consent) && data.profile?.completedAt != null
 
@@ -22,11 +22,8 @@ export function NutritionHome() {
         <div className="grid place-items-center py-10">
           <Spinner />
         </div>
-      ) : done ? (
-        <EmptyState icon="leaf" title="Tu perfil nutricional está completo">
-          Con él se calcularán tus calorías y macros orientativos de cada tipo de día y tu plan de comidas. ALM Nutrition se está
-          construyendo por partes: el resumen del día llega en las próximas actualizaciones.
-        </EmptyState>
+      ) : done && owner ? (
+        <TodayCard owner={owner} profile={data.profile} calendar={data.calendar} plan={data.plan} measurements={data.measurements} />
       ) : (
         <Card className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:p-6">
           <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent">

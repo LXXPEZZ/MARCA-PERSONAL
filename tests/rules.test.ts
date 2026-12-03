@@ -43,6 +43,7 @@ import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, desc
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 import { ageFrom, formFromDocs, giveHealthConsent, saveQuestionnaireStep, validateStep, type NutritionOwner, type QuestionnaireForm } from '../src/lib/nutrition/profile'
 import { deleteNutritionData, saveNutritionShare } from '../src/lib/nutrition/sharing'
+import { emptyWeek, savePlan } from '../src/lib/nutrition/plan'
 
 let env: RulesTestEnvironment
 
@@ -1419,7 +1420,7 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     await assertSucceeds(getDoc(doc(coach, 'nutritionShares', 'nico')))
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionShares', 'nico')))
 
-    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: false }))
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: false, plan: false }))
     await assertSucceeds(getDoc(doc(coach, 'nutritionShares', 'nico')))
     await assertSucceeds(getDoc(doc(coach, 'nutritionProfiles', 'nico')))
     await assertSucceeds(getDoc(doc(coach, 'activityCalendars', 'nico')))
@@ -1428,7 +1429,7 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionProfiles', 'nico')))
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionShares', 'nico')))
 
-    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: true }))
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: true, plan: false }))
     await assertSucceeds(getDoc(doc(coach, 'nutritionHealth', 'nico')))
     await assertFails(getDoc(doc(coach, 'nutritionProfiles', 'nico')))
 
@@ -1438,32 +1439,32 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     await assertFails(deleteDoc(doc(coach, 'nutritionShares', 'nico')))
 
     // Si el cliente lo quita todo, el permiso desaparece y deja de verlo al momento.
-    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: false }))
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: false, plan: false }))
     expect((await getDoc(doc(nico, 'nutritionShares', 'nico'))).exists()).toBe(false)
     await assertFails(getDoc(doc(coach, 'nutritionHealth', 'nico')))
   })
 
   it('no se puede compartir con otro entrenador, sin consentimiento ni siendo independiente', async () => {
     const nico = await clientWithNutrition('nico')
-    await assertFails(saveNutritionShare(nico, 'nico', OTHER_TRAINER, { profile: true, health: true }))
+    await assertFails(saveNutritionShare(nico, 'nico', OTHER_TRAINER, { profile: true, health: true, plan: false }))
     await assertFails(setDoc(doc(nico, 'nutritionShares', 'nico'), { trainerId: TRAINER, profile: true, health: true, extra: 1, updatedAt: serverTimestamp() }))
     await assertFails(setDoc(doc(nico, 'nutritionShares', 'nico'), { trainerId: TRAINER, profile: 'sí', health: true, updatedAt: serverTimestamp() }))
     // Nadie comparte por otra persona.
-    await assertFails(saveNutritionShare(db(TRAINER), 'nico', TRAINER, { profile: true, health: true }))
+    await assertFails(saveNutritionShare(db(TRAINER), 'nico', TRAINER, { profile: true, health: true, plan: false }))
 
     await seedClient('ana')
-    await assertFails(saveNutritionShare(db('ana', 'ana@test.com'), 'ana', TRAINER, { profile: true, health: false }))
+    await assertFails(saveNutritionShare(db('ana', 'ana@test.com'), 'ana', TRAINER, { profile: true, health: false, plan: false }))
 
     const IND = 'ind-lucia'
     const lucia = db(IND, 'lucia@test.com')
     await createOwnAccount(lucia, { uid: IND, email: 'lucia@test.com', displayName: 'Lucía', role: 'independent' })
     await giveHealthConsent(lucia, IND, null)
-    await assertFails(saveNutritionShare(lucia, IND, IND, { profile: true, health: true }))
+    await assertFails(saveNutritionShare(lucia, IND, IND, { profile: true, health: true, plan: false }))
   })
 
   it('si el cliente se da de baja o cambia de entrenador, el antiguo pierde el acceso', async () => {
     const nico = await clientWithNutrition('nico')
-    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true })
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true, plan: false })
     await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'disabled', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
     await assertFails(getDoc(doc(db(TRAINER), 'nutritionHealth', 'nico')))
     await seedClient('nico', OTHER_TRAINER)
@@ -1477,7 +1478,7 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     const owner: NutritionOwner = { uid: 'nico', role: 'client', coachId: TRAINER, intake: (await getDoc(doc(nico, 'clientProfiles', 'nico'))).data() as never, client: null }
     const f = { ...formFromDocs(owner, null, null, null, NOBODY), birthDate: '1998-04-02', heightCm: '180', weightKg: '76', goals: ['performance'] } as QuestionnaireForm
     await saveQuestionnaireStep(nico, owner, 0, f, null, NOBODY, false)
-    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true })
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true, plan: false })
     await assertSucceeds(deleteNutritionData(nico, 'nico'))
     for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionShares', 'nutritionConsents'])
       expect((await getDoc(doc(nico, c, 'nico'))).exists()).toBe(false)
@@ -1488,5 +1489,57 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     // Nadie borra los datos de otra persona.
     await clientWithNutrition('ana')
     await assertFails(deleteNutritionData(db(TRAINER), 'ana'))
+  })
+})
+
+describe('ALM Nutrition: plan de comidas', () => {
+  const NO_RULES = { health: null, dislikes: [] }
+
+  async function client(uid: string, consent = true) {
+    await seed(`users/${uid}`, { role: 'client', displayName: uid, email: `${uid}@test.com`, createdAt: Timestamp.now() })
+    await seed(`clients/${uid}`, { trainerId: TRAINER, displayName: uid, email: `${uid}@test.com`, status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const me = db(uid, `${uid}@test.com`)
+    if (consent) await giveHealthConsent(me, uid, null)
+    return me
+  }
+
+  it('solo su dueño, con consentimiento, guarda un plan de 7 días; la fecha de creación no cambia', async () => {
+    const week = emptyWeek(4)
+    week[0].meals[0].items = [{ food: 'copos_avena', grams: 60 }]
+    const sin = await client('sin', false)
+    await assertFails(savePlan(sin, 'sin', week, 'manual', null, NO_RULES))
+    const nico = await client('nico')
+    await assertSucceeds(savePlan(nico, 'nico', week, 'manual', null, NO_RULES))
+    const saved = (await getDoc(doc(nico, 'nutritionPlans', 'nico'))).data() as never as { createdAt: Timestamp; week: unknown[] }
+    expect(saved.week).toHaveLength(7)
+    await assertSucceeds(savePlan(nico, 'nico', week, 'manual', saved as never, NO_RULES))
+    await assertFails(setDoc(doc(nico, 'nutritionPlans', 'nico'), { week, source: 'manual', createdAt: Timestamp.now(), updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'nutritionPlans', 'nico'), { week: week.slice(0, 6), source: 'manual', createdAt: saved.createdAt, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'nutritionPlans', 'nico'), { week, source: 'robot', createdAt: saved.createdAt, updatedAt: serverTimestamp() }))
+    // Nadie más escribe ni lee el plan.
+    await assertFails(savePlan(db(TRAINER), 'nico', week, 'manual', saved as never, NO_RULES))
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionPlans', 'nico')))
+  })
+
+  it('la app no guarda un plan con un alimento al que la persona es alérgica', async () => {
+    const nico = await client('nico')
+    const week = emptyWeek(3)
+    week[1].meals[1].items = [{ food: 'gambas', grams: 120 }]
+    const rules = { health: { allergies: [{ code: 'crustaceans', label: '', severity: 'severe' as const }], intolerances: [], restrictions: [], excluded: [] }, dislikes: [] }
+    await expect(savePlan(nico, 'nico', week, 'manual', null, rules)).rejects.toThrow(/crustáceos/)
+    expect((await getDoc(doc(nico, 'nutritionPlans', 'nico'))).exists()).toBe(false)
+  })
+
+  it('el entrenador lo ve solo si se comparte el plan, y se borra al retirar el consentimiento', async () => {
+    const nico = await client('nico')
+    await savePlan(nico, 'nico', emptyWeek(4), 'manual', null, NO_RULES)
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: false, plan: false })
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionPlans', 'nico')))
+    await assertSucceeds(saveNutritionShare(nico, 'nico', TRAINER, { profile: false, health: false, plan: true }))
+    await assertSucceeds(getDoc(doc(db(TRAINER), 'nutritionPlans', 'nico')))
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionPlans', 'nico')))
+    await assertSucceeds(deleteNutritionData(nico, 'nico'))
+    expect((await getDoc(doc(nico, 'nutritionPlans', 'nico'))).exists()).toBe(false)
   })
 })

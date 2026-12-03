@@ -1,0 +1,156 @@
+// Cálculos de ALM Nutrition (sin Firestore): estimaciones, filtro de seguridad, tabla de alimentos y plan.
+import { describe, expect, it } from 'vitest'
+import { allowedFoods, checkFood, textMatchesFood, type DietRules } from '../src/lib/nutrition/diet'
+import { FOODS, foodById } from '../src/lib/nutrition/foods'
+import { EU_ALLERGENS } from '../src/lib/nutrition/options'
+import { blockedInPlan, dayMacros, emptyWeek, itemMacros, roundGrams, swapOptions } from '../src/lib/nutrition/plan'
+import { computeTargets, dayTypeOn, energyPlanFor, leanMassFrom, type TargetInput } from '../src/lib/nutrition/targets'
+
+const health = (patch: Partial<NonNullable<DietRules['health']>> = {}): DietRules['health'] => ({
+  allergies: [],
+  intolerances: [],
+  restrictions: [],
+  excluded: [],
+  ...patch,
+})
+
+const athlete: TargetInput = {
+  sex: 'male',
+  age: 28,
+  weightKg: 75,
+  heightCm: 180,
+  leanMassKg: null,
+  dailyActivity: 'moderate',
+  goals: ['performance'],
+  sessionMinutes: 60,
+}
+
+describe('tabla de alimentos', () => {
+  it('ids únicos, valores plausibles y alérgenos de la lista de la UE', () => {
+    const codes = new Set(EU_ALLERGENS.map(([c]) => c))
+    expect(new Set(FOODS.map((f) => f.id)).size).toBe(FOODS.length)
+    for (const f of FOODS) {
+      expect(f.kcal).toBeGreaterThanOrEqual(0)
+      expect(f.kcal).toBeLessThanOrEqual(900)
+      expect(f.protein + f.carbs + f.fat).toBeLessThanOrEqual(101)
+      for (const a of f.allergens) expect(codes.has(a)).toBe(true)
+      expect(f.source).toMatch(/^USDA SR28 \d{5}$/)
+    }
+    // Comprobación de valores contra la fuente.
+    expect(foodById('pechuga_pollo')).toMatchObject({ kcal: 120, protein: 22.5 })
+    expect(foodById('copos_avena')?.allergens).toContain('gluten')
+    expect(foodById('hummus')?.allergens).toContain('sesame')
+  })
+})
+
+describe('estimaciones por tipo de día', () => {
+  it('Mifflin-St Jeor, más energía y más hidratos cuanto más exigente es el día', () => {
+    const r = computeTargets(athlete)
+    if (!r.ok) throw new Error('sin datos')
+    expect(r.method).toBe('mifflin')
+    expect(r.bmr).toBe(1740) // 10·75 + 6,25·180 − 5·28 + 5
+    expect(r.byType.rest.kcal).toBeLessThan(r.byType.light.kcal)
+    expect(r.byType.light.kcal).toBeLessThan(r.byType.intense.kcal)
+    expect(r.byType.intense.kcal).toBeLessThan(r.byType.competition.kcal)
+    expect(r.byType.intense.carbs).toBe(450) // 6 g/kg
+    expect(r.byType.rest.protein).toBe(120) // 1,6 g/kg
+    for (const t of Object.values(r.byType)) {
+      const fatShare = (t.fat * 9) / t.kcal
+      expect(fatShare).toBeGreaterThanOrEqual(0.19)
+      expect(fatShare).toBeLessThanOrEqual(0.36)
+    }
+  })
+
+  it('Cunningham con masa magra; déficit sin bajar del gasto en reposo; sin déficit en menores', () => {
+    const lean = computeTargets({ ...athlete, leanMassKg: 65 })
+    expect(lean.ok && lean.method).toBe('cunningham')
+    expect(lean.ok && lean.bmr).toBe(500 + 22 * 65)
+    const cut = computeTargets({ ...athlete, goals: ['fat_loss'] })
+    const keep = computeTargets(athlete)
+    if (!cut.ok || !keep.ok) throw new Error('sin datos')
+    expect(cut.byType.rest.kcal).toBeLessThan(keep.byType.rest.kcal)
+    expect(cut.byType.competition.kcal).toBe(keep.byType.competition.kcal)
+    expect(cut.byType.rest.protein).toBe(150) // 2 g/kg
+    for (const t of Object.values(cut.byType)) expect(t.kcal).toBeGreaterThanOrEqual(cut.bmr - 10)
+    const teen = computeTargets({ ...athlete, age: 16, goals: ['fat_loss'] })
+    expect(teen.ok && teen.energyPlan).toBe('maintenance')
+    expect(energyPlanFor(['fat_loss', 'muscle_gain'])).toBe('recomposition')
+  })
+
+  it('pide los datos que faltan y avisa de lo que supone', () => {
+    expect(computeTargets({ ...athlete, weightKg: null, age: null })).toEqual({ ok: false, missing: ['peso', 'fecha de nacimiento'] })
+    const r = computeTargets({ ...athlete, sex: '', sessionMinutes: null, dailyActivity: '' })
+    expect(r.ok && r.notes.length).toBe(3)
+  })
+
+  it('masa magra de la última medición y tipo de día con competiciones', () => {
+    const m = { weightKg: 80, heightCm: 180, waistCm: null, hipCm: null, skinfolds: {} as never, scaleFatPercent: 15 }
+    expect(leanMassFrom(m, 'male', 30)).toBeCloseTo(68)
+    const week = Array.from({ length: 7 }, (_, i) => ({ type: i === 0 ? ('intense' as const) : ('rest' as const) }))
+    expect(dayTypeOn(new Date(2026, 11, 7), week, [])).toBe('intense') // lunes
+    expect(dayTypeOn(new Date(2026, 11, 8), week, [{ date: '2026-12-08' }])).toBe('competition')
+  })
+})
+
+describe('filtro de seguridad', () => {
+  it('una alergia bloquea todo lo que contiene ese alérgeno', () => {
+    const rules: DietRules = { health: health({ allergies: [{ code: 'peanut', label: '', severity: 'severe' }] }), dislikes: [] }
+    expect(checkFood(foodById('crema_cacahuete')!, rules).blocked).toHaveLength(1)
+    expect(checkFood(foodById('almendras')!, rules).blocked).toHaveLength(0)
+    expect(allowedFoods(rules).some((f) => f.allergens.includes('peanut'))).toBe(false)
+  })
+
+  it('celiaquía, lactosa, restricciones y alimentos excluidos', () => {
+    const rules: DietRules = {
+      health: health({ intolerances: [{ code: 'celiac', label: '' }, { code: 'lactose', label: '' }], restrictions: ['vegetarian'], excluded: ['carne roja', 'Brócoli'] }),
+      dislikes: ['espinacas'],
+    }
+    const allowed = allowedFoods(rules)
+    expect(allowed.some((f) => f.allergens.includes('gluten'))).toBe(false)
+    expect(allowed.some((f) => f.tags.includes('lactose'))).toBe(false)
+    expect(allowed.some((f) => f.tags.includes('meat') || f.tags.includes('fish'))).toBe(false)
+    expect(allowed.find((f) => f.id === 'brocoli')).toBeUndefined()
+    // El queso curado apenas tiene lactosa: no se bloquea por lactosa.
+    expect(allowed.find((f) => f.id === 'queso_curado')).toBeDefined()
+    // Lo que no gusta no se bloquea, solo se avisa.
+    expect(checkFood(foodById('espinacas')!, rules)).toEqual({ blocked: [], warnings: ['Has dicho que no te gusta espinacas.'] })
+    const vegan: DietRules = { health: health({ restrictions: ['vegan'] }), dislikes: [] }
+    expect(allowedFoods(vegan).some((f) => f.allergens.includes('milk') || f.allergens.includes('egg') || f.tags.includes('honey'))).toBe(false)
+  })
+
+  it('el texto libre encuentra plurales y grupos sin falsos positivos', () => {
+    expect(textMatchesFood('nueces', foodById('nueces')!)).toBe(true)
+    expect(textMatchesFood('tomates', foodById('tomate')!)).toBe(true)
+    expect(textMatchesFood('marisco', foodById('mejillones')!)).toBe(true)
+    expect(textMatchesFood('frutos secos', foodById('cacahuetes')!)).toBe(true)
+    expect(textMatchesFood('pan', foodById('pasta')!)).toBe(false)
+    expect(textMatchesFood('pollo', foodById('pechuga_pavo')!)).toBe(false)
+  })
+})
+
+describe('plan', () => {
+  it('suma macros y cambia un alimento por un equivalente permitido', () => {
+    expect(itemMacros({ food: 'arroz_blanco', grams: 80 }).carbs).toBeCloseTo(64)
+    const week = emptyWeek(5)
+    expect(week[0].meals.map((m) => m.name)).toEqual(['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena'])
+    week[0].meals[2].items = [
+      { food: 'pechuga_pollo', grams: 150 },
+      { food: 'arroz_blanco', grams: 80 },
+    ]
+    expect(Math.round(dayMacros(week[0]).kcal)).toBe(472) // 180 + 292
+    const rules: DietRules = { health: health({ restrictions: ['no_pork'] }), dislikes: [] }
+    const swaps = swapOptions({ food: 'pechuga_pollo', grams: 150 }, rules)
+    expect(swaps.length).toBeGreaterThan(0)
+    expect(swaps.every((s) => s.food.category === 'meat' && !s.food.tags.includes('pork'))).toBe(true)
+    const turkey = swaps.find((s) => s.food.id === 'pechuga_pavo')!
+    expect(turkey.grams).toBe(145) // 33,75 g de proteína ÷ 23,34 g/100 g
+    expect(roundGrams(7.4)).toBe(7)
+  })
+
+  it('detecta alimentos que dejaron de encajar con el perfil', () => {
+    const week = emptyWeek(3)
+    week[2].meals[0].items = [{ food: 'yogur_natural', grams: 125 }]
+    const rules: DietRules = { health: health({ allergies: [{ code: 'milk', label: '', severity: 'mild' }] }), dislikes: [] }
+    expect(blockedInPlan(week, rules)).toMatchObject([{ day: 2, meal: 0, item: 0 }])
+  })
+})
