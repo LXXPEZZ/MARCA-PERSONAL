@@ -33,6 +33,7 @@ import { countRecords, exportClientData, exportTrainerData } from '../src/lib/ex
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { computeDashboard } from '../src/lib/dashboard'
+import { bodySeries, consistency, exerciseHistory, sessionVolume, weeklyStats, wellnessAverages } from '../src/lib/progress'
 import { createOwnAccount } from '../src/lib/accounts'
 import { emptyIntake, saveIntake } from '../src/lib/intake'
 import { TESTS, TEST_BY_KEY, addPerformanceTest, change, estimate1RM as e1rm, resultFrom, statsOf, asymmetry } from '../src/lib/performance'
@@ -1073,5 +1074,76 @@ describe('modalidades: independiente, entrenador y cliente', () => {
     expect(s.last.id).toBe('b')
     expect(s.best.id).toBe('c')
     expect(s.previous!.id).toBe('c')
+  })
+})
+
+describe('seguimiento y gráficas', () => {
+  const ts = (d: Date) => Timestamp.fromDate(d)
+  const set = (weightKg: number | null, reps: number | null, done = true) => ({ weightKg, reps, done })
+  const s = (id: string, d: Date, exercises: { name: string; sets: unknown[] }[], extra: Record<string, unknown> = {}) =>
+    ({ id, status: 'completed', startedAt: ts(d), exercises, ...extra }) as never
+  const now = new Date(2026, 11, 3, 13) // jueves 3/12
+
+  it('volumen, semanas y racha', () => {
+    const sessions = [
+      s('a', new Date(2026, 11, 1, 10), [{ name: 'Sentadilla', sets: [set(100, 5), set(100, 5), set(120, 3, false)] }]),
+      s('b', new Date(2026, 10, 26, 10), [{ name: 'Press banca', sets: [set(60, 10), set(null, 10)] }]),
+      s('c', new Date(2026, 10, 18, 10), [{ name: 'Remo', sets: [set(50, 8)] }]),
+      s('d', new Date(2026, 10, 4, 10), [{ name: 'Remo', sets: [set(50, 8)] }]),
+      s('e', new Date(2026, 11, 2, 10), [{ name: 'Remo', sets: [set(80, 8)] }], { status: 'in_progress' }),
+    ]
+    expect(sessionVolume(sessions[0])).toBe(1000)
+    const w = weeklyStats(sessions, 12, now)
+    expect(w).toHaveLength(12)
+    expect(w[11].start.getDate()).toBe(30) // lunes 30/11
+    expect(w.slice(-5).map((x) => x.sessions)).toEqual([1, 0, 1, 1, 1])
+    expect(w[11].volume).toBe(1000)
+    expect(w[11].sets).toBe(2)
+    const c = consistency(sessions, now)
+    expect(c.last4).toBe(3)
+    expect(c.previous4).toBe(1)
+    expect(c.perWeek).toBe(0.75)
+    expect(c.streak).toBe(3)
+    expect(c.volume4).toBe(1000 + 600 + 400)
+    // Si esta semana aún no ha entrenado, la racha cuenta desde la anterior.
+    expect(consistency(sessions.slice(1), now).streak).toBe(2)
+  })
+
+  it('fuerza por ejercicio: mejor serie del día y nombres agrupados', () => {
+    const sessions = [
+      s('a', new Date(2026, 10, 10, 10), [{ name: 'Sentadilla', sets: [set(100, 5), set(90, 8)] }]),
+      s('b', new Date(2026, 10, 17, 10), [{ name: 'sentadilla ', sets: [set(110, 3), set(200, 20)] }]),
+      s('c', new Date(2026, 10, 17, 18), [{ name: 'Press banca', sets: [set(60, 5)] }, { name: 'Sentadilla', sets: [set(105, 5)] }]),
+      s('d', new Date(2026, 10, 20, 10), [{ name: 'Curl', sets: [set(20, 15)] }]),
+    ]
+    const h = exerciseHistory(sessions)
+    expect(h.map((x) => x.name)).toEqual(['Sentadilla', 'Press banca'])
+    const sq = h[0].points
+    expect(sq.map((p) => p.date)).toEqual(['2026-11-10', '2026-11-17'])
+    expect(sq[0].e1rm).toBeCloseTo(e1rm(100, 5), 5)
+    expect(sq[0].best).toBe('100 kg × 5')
+    // El 17/11 hay dos sesiones: gana 105 × 5 frente a 110 × 3; 200 × 20 no cuenta (más de 12 repeticiones).
+    expect(sq[1].e1rm).toBeCloseTo(Math.max(e1rm(105, 5), e1rm(110, 3)), 5)
+    expect(sq[1].topWeight).toBe(200)
+    expect(sq[1].volume).toBe(110 * 3 + 200 * 20 + 105 * 5)
+  })
+
+  it('medidas en el tiempo y sensaciones', () => {
+    const m = (id: string, date: string, extra: Record<string, unknown>) =>
+      ({ id, date, weightKg: null, heightCm: 180, waistCm: null, hipCm: null, neckCm: null, skinfolds: {}, notes: '', ...extra }) as never
+    const list = [m('2', '2026-11-20', { weightKg: 79.5 }), m('1', '2026-10-01', { weightKg: 82, waistCm: 90 }), m('3', '2026-11-25', { waistCm: 87 })]
+    expect(bodySeries(list, 'weight', 'male', '1995-01-01').map((p) => p.value)).toEqual([82, 79.5])
+    expect(bodySeries(list, 'waist', 'male', '1995-01-01').map((p) => p.date)).toEqual(['2026-10-01', '2026-11-25'])
+    expect(bodySeries(list, 'fat', 'male', '1995-01-01')).toEqual([])
+
+    const w = (d: Date, energy: number | null, stress: number | null) => s(String(d.getTime()), d, [], { wellness: { energy, sleep: null, soreness: null, stress } })
+    const avg = wellnessAverages([w(new Date(2026, 11, 1), 4, 2), w(new Date(2026, 10, 20), 2, null), w(new Date(2026, 9, 20), 3, 4)], now)
+    const energy = avg.find((x) => x.key === 'energy')!
+    expect(energy.now).toBe(3)
+    expect(energy.before).toBe(3)
+    const stress = avg.find((x) => x.key === 'stress')!
+    expect(stress.now).toBe(2)
+    expect(stress.before).toBe(4)
+    expect(avg.find((x) => x.key === 'sleep')!.now).toBeNull()
   })
 })

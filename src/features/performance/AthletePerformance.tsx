@@ -26,7 +26,7 @@ import { JumpSection } from '../jump/JumpSection'
 import { VelocitySection } from '../jump/VelocitySection'
 import { formatISODate } from '../measurements/MeasurementCard'
 import { usePerformanceTests } from './data'
-import { LineChart } from './LineChart'
+import { LineChart } from '../../components/charts/LineChart'
 import { PerformanceForm } from './PerformanceForm'
 
 type Result = WithId<PerformanceTestDoc>

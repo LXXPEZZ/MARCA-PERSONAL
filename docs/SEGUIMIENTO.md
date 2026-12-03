@@ -173,3 +173,20 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   existían también, con lo que había apuntado el entrenador ya rellenado) y la edita desde su perfil. El entrenador la ve en
   solo lectura; sus notas van aparte en «Observaciones del entrenador». El cliente también puede registrar sus medidas.
 - Reglas: modalidades, ficha, rendimiento y medidas del cliente. 62 pruebas OK (8 nuevas). Prueba completa en ordenador y móvil.
+
+## 03/12/2026 · Seguimiento y gráficas de progreso
+
+- Sección **Progreso** en el menú del cliente y del independiente (`/cliente/progreso`, `/independiente/progreso`).
+  El entrenador la abre desde la ficha de cada cliente (`/entrenador/clientes/:id/progreso`).
+- **Resumen:** entrenos de las últimas 4 semanas (frente a las 4 anteriores), media por semana, racha de semanas seguidas
+  entrenando y volumen (kg × repeticiones de las series hechas).
+- **Carga semanal:** entrenamientos y volumen por semana, últimas 12 semanas.
+- **Fuerza por ejercicio:** 1RM estimado con la mejor serie de cada día (de 1 a 12 repeticiones); última, mejora desde el
+  principio y mejor marca. Los ejercicios con el mismo nombre se agrupan aunque cambien mayúsculas o tildes.
+- **Medidas corporales:** peso, % de grasa, masa magra, cintura y suma de pliegues en el tiempo.
+- **Sensaciones:** media de energía, sueño, agujetas y estrés de los últimos 28 días frente a los 28 anteriores.
+- Todo se calcula en el navegador con los entrenos y medidas que ya se leían (`src/lib/progress.ts`): sin colecciones
+  nuevas, sin cambios en las reglas y sin lecturas extra que cuesten. Las fotos de progreso quedan aparcadas.
+- En el independiente, «Ejercicios» sale del menú y se abre con el botón «Mis ejercicios» de Rutinas (cinco apartados caben
+  mejor en el móvil). Las gráficas se han movido a `src/components/charts/` para compartirlas.
+- 65 pruebas OK (3 nuevas para los cálculos). Prueba completa en ordenador y móvil, sin errores en consola.
