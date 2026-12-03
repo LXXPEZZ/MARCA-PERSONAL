@@ -84,6 +84,9 @@ export function AppShell({
 }
 
 function BottomNav({ nav }: { nav: NavItem[] }) {
+  // Con más de 5 secciones no caben todos los nombres: solo se ve el de la sección activa
+  // (los demás siguen ahí para lectores de pantalla).
+  const dense = nav.length > 5
   return (
     <nav
       aria-label="Secciones"
@@ -96,17 +99,17 @@ function BottomNav({ nav }: { nav: NavItem[] }) {
           to={item.to}
           end={item.end}
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors ${isActive ? 'text-fg' : 'text-faint'}`
+            `flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors ${isActive ? 'text-fg' : 'text-faint'}`
           }
         >
           {({ isActive }) => (
             <>
               <span
-                className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${isActive ? 'bg-accent-soft text-accent' : ''}`}
+                className={`grid h-8 place-items-center rounded-full transition-colors duration-200 ${dense ? 'w-12' : 'w-14'} ${isActive ? 'bg-accent-soft text-accent' : ''}`}
               >
                 <Icon name={item.icon} size={21} />
               </span>
-              {item.label}
+              <span className={dense && !isActive ? 'sr-only' : 'whitespace-nowrap'}>{item.label}</span>
             </>
           )}
         </NavLink>

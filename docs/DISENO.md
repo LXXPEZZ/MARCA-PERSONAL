@@ -19,6 +19,9 @@ Los valores viven en `src/index.css` (bloque `@theme`); este documento explica c
 
 Regla: una pantalla tiene como mucho **un** botón principal azul.
 
+**ALM Nutrition** usa verde lima (#A3E635) como acento, solo dentro del módulo: la clase `.theme-nutrition` redefine
+`accent`, `accent-strong`, `accent-soft` y `on-accent` (texto oscuro sobre el lima). Todo lo demás es igual.
+
 ## Tipografía
 
 - **Archivo** (titulares y botones): peso 700–800, `tracking-tight` en títulos grandes.

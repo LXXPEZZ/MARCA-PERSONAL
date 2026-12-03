@@ -26,6 +26,11 @@ const paths = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   scale: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M9 9a4 4 0 0 1 6 0M12 9l1.5-2',
   radar: 'M12 3l8.5 6.2-3.3 10H6.8L3.5 9.2zM12 8l4 3-1.5 4.5h-5L8 11z',
+  leaf: 'M5 20c0-8.5 5.5-14.5 15-16 0 9-5.5 15-14 16M5 20l7-7',
+  plate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z',
+  cart: 'M3 4h2.5l2.2 10.5h10.1L20 8H6.4M9 19.5h.01M17 19.5h.01',
+  drop: 'M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11',
 } as const
 
 export type IconName = keyof typeof paths

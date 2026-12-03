@@ -22,6 +22,10 @@ import { ClientsPage } from '../features/clients/ClientsPage'
 import { LibraryPage } from '../features/library/LibraryPage'
 import { ProgramEditRoute, ProgramsPage } from '../features/programs/ProgramsPage'
 import { WorkoutPage } from '../features/workout/WorkoutPage'
+import { NutritionHome } from '../features/nutrition/NutritionHome'
+import { NutritionLayout } from '../features/nutrition/NutritionLayout'
+import { NutritionSectionPage } from '../features/nutrition/NutritionSectionPage'
+import { NUTRITION_SECTIONS } from '../features/nutrition/sections'
 import { TrainerHome } from '../features/trainer/TrainerHome'
 import { ClientLayout } from './ClientLayout'
 import { TrainerLayout } from './TrainerLayout'
@@ -84,6 +88,16 @@ function ClientProgressRedirect() {
   return <Navigate to={`/entrenador/progreso?cliente=${clientId}`} replace />
 }
 
+/** ALM Nutrition: mismas rutas en las tres modalidades (`<base>/nutricion/...`). */
+const nutritionRoute = {
+  path: 'nutricion',
+  element: <NutritionLayout />,
+  children: [
+    { index: true, element: <NutritionHome /> },
+    ...NUTRITION_SECTIONS.filter((s) => s.path !== '').map((s) => ({ path: s.path, element: <NutritionSectionPage path={s.path} /> })),
+  ],
+}
+
 export const router = createBrowserRouter([
   { errorElement: <ErrorScreen />, children: [
   { path: '/', element: <Home /> },
@@ -104,6 +118,7 @@ export const router = createBrowserRouter([
       { path: 'rutinas', element: <ProgramsPage /> },
       { path: 'rutinas/:programId', element: <ProgramEditRoute /> },
       { path: 'rendimiento', element: <PerformancePage /> },
+      nutritionRoute,
     ],
   },
   {
@@ -114,6 +129,7 @@ export const router = createBrowserRouter([
       { path: 'perfil', element: <ClientProfile /> },
       { path: 'progreso', element: <ProgressPage /> },
       { path: 'rendimiento', element: <PerformancePage /> },
+      nutritionRoute,
       { path: 'entrenar/:sessionId', element: <WorkoutPage /> },
     ],
   },
@@ -127,6 +143,7 @@ export const router = createBrowserRouter([
       { path: 'ejercicios', element: <LibraryPage /> },
       { path: 'progreso', element: <ProgressPage /> },
       { path: 'rendimiento', element: <PerformancePage /> },
+      nutritionRoute,
       { path: 'perfil', element: <IndependentProfile /> },
       { path: 'entrenar/:sessionId', element: <WorkoutPage /> },
     ],

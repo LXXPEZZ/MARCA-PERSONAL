@@ -200,3 +200,15 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - En el menú del entrenador y del independiente, «Ejercicios» se abre desde Rutinas para que quepa «Progreso» en el móvil.
 - Sin librerías nuevas: las gráficas (líneas, barras, radar y mapa de actividad) son SVG propios.
 - 71 pruebas OK (9 nuevas). Prueba completa en el navegador (independiente, entrenador «Yo» y cliente, sin datos, móvil).
+
+## 03/12/2026 · ALM Nutrition, parte 1 (estructura y navegación)
+
+- Propuesta aprobada por Aaron: acento **verde lima solo dentro de ALM Nutrition** (el resto sigue en cobalto) e IA con
+  **Firebase AI Logic + Gemini en su nivel gratuito** (Spark, sin Blaze), con consentimiento aparte para Nutri AI.
+- Sección **Nutrición** en el menú de las tres modalidades (`/<modalidad>/nutricion`). Apartados: Hoy, Plan, Nutri AI,
+  Seguimiento, Compra y Perfil. Mientras no funcionan, cada uno dice «En construcción»: no hay datos ni respuestas simuladas.
+- Código en `src/features/nutrition`. La lista de apartados está en `sections.ts` (cada uno marca si ya funciona).
+- El lima se aplica con la clase `.theme-nutrition` (en `src/index.css`), que cambia los colores de acento solo dentro
+  del módulo. El botón principal usa el nuevo color `on-accent` (blanco sobre cobalto, casi negro sobre lima).
+- Menú del móvil con 6 secciones (entrenador e independiente): se ve el nombre de la activa y el resto solo con icono.
+- Sin colecciones ni reglas nuevas todavía (llegan en la parte 3). Sin librerías nuevas.
