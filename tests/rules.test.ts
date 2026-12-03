@@ -33,6 +33,8 @@ import { countRecords, exportClientData, exportTrainerData } from '../src/lib/ex
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { computeDashboard } from '../src/lib/dashboard'
+import { activityBuckets, activityHeatmap, bodySeries, consistency, evaluationDates, exerciseHistory, perfSeries, radarScores, sessionVolume, sessionsInPeriod, valueAt, weeklyStats, wellnessAverages } from '../src/lib/progress'
+import { addGoal, goalProgress, goalReached, removeGoal, setGoalStatus, updateGoal, type GoalInput } from '../src/lib/goals'
 import { createOwnAccount } from '../src/lib/accounts'
 import { emptyIntake, saveIntake } from '../src/lib/intake'
 import { TESTS, TEST_BY_KEY, addPerformanceTest, change, estimate1RM as e1rm, resultFrom, statsOf, asymmetry } from '../src/lib/performance'
@@ -1073,5 +1075,208 @@ describe('modalidades: independiente, entrenador y cliente', () => {
     expect(s.last.id).toBe('b')
     expect(s.best.id).toBe('c')
     expect(s.previous!.id).toBe('c')
+  })
+})
+
+describe('seguimiento y gráficas', () => {
+  const ts = (d: Date) => Timestamp.fromDate(d)
+  const set = (weightKg: number | null, reps: number | null, done = true) => ({ weightKg, reps, done })
+  const s = (id: string, d: Date, exercises: { name: string; sets: unknown[] }[], extra: Record<string, unknown> = {}) =>
+    ({ id, status: 'completed', startedAt: ts(d), exercises, ...extra }) as never
+  const now = new Date(2026, 11, 3, 13) // jueves 3/12
+
+  it('volumen, semanas y racha', () => {
+    const sessions = [
+      s('a', new Date(2026, 11, 1, 10), [{ name: 'Sentadilla', sets: [set(100, 5), set(100, 5), set(120, 3, false)] }]),
+      s('b', new Date(2026, 10, 26, 10), [{ name: 'Press banca', sets: [set(60, 10), set(null, 10)] }]),
+      s('c', new Date(2026, 10, 18, 10), [{ name: 'Remo', sets: [set(50, 8)] }]),
+      s('d', new Date(2026, 10, 4, 10), [{ name: 'Remo', sets: [set(50, 8)] }]),
+      s('e', new Date(2026, 11, 2, 10), [{ name: 'Remo', sets: [set(80, 8)] }], { status: 'in_progress' }),
+    ]
+    expect(sessionVolume(sessions[0])).toBe(1000)
+    const w = weeklyStats(sessions, 12, now)
+    expect(w).toHaveLength(12)
+    expect(w[11].start.getDate()).toBe(30) // lunes 30/11
+    expect(w.slice(-5).map((x) => x.sessions)).toEqual([1, 0, 1, 1, 1])
+    expect(w[11].volume).toBe(1000)
+    expect(w[11].sets).toBe(2)
+    const c = consistency(sessions, now)
+    expect(c.last4).toBe(3)
+    expect(c.previous4).toBe(1)
+    expect(c.perWeek).toBe(0.75)
+    expect(c.streak).toBe(3)
+    expect(c.volume4).toBe(1000 + 600 + 400)
+    // Si esta semana aún no ha entrenado, la racha cuenta desde la anterior.
+    expect(consistency(sessions.slice(1), now).streak).toBe(2)
+  })
+
+  it('fuerza por ejercicio: mejor serie del día y nombres agrupados', () => {
+    const sessions = [
+      s('a', new Date(2026, 10, 10, 10), [{ name: 'Sentadilla', sets: [set(100, 5), set(90, 8)] }]),
+      s('b', new Date(2026, 10, 17, 10), [{ name: 'sentadilla ', sets: [set(110, 3), set(200, 20)] }]),
+      s('c', new Date(2026, 10, 17, 18), [{ name: 'Press banca', sets: [set(60, 5)] }, { name: 'Sentadilla', sets: [set(105, 5)] }]),
+      s('d', new Date(2026, 10, 20, 10), [{ name: 'Curl', sets: [set(20, 15)] }]),
+    ]
+    const h = exerciseHistory(sessions)
+    expect(h.map((x) => x.name)).toEqual(['Sentadilla', 'Press banca'])
+    const sq = h[0].points
+    expect(sq.map((p) => p.date)).toEqual(['2026-11-10', '2026-11-17'])
+    expect(sq[0].e1rm).toBeCloseTo(e1rm(100, 5), 5)
+    expect(sq[0].best).toBe('100 kg × 5')
+    // El 17/11 hay dos sesiones: gana 105 × 5 frente a 110 × 3; 200 × 20 no cuenta (más de 12 repeticiones).
+    expect(sq[1].e1rm).toBeCloseTo(Math.max(e1rm(105, 5), e1rm(110, 3)), 5)
+    expect(sq[1].topWeight).toBe(200)
+    expect(sq[1].volume).toBe(110 * 3 + 200 * 20 + 105 * 5)
+  })
+
+  it('medidas en el tiempo y sensaciones', () => {
+    const m = (id: string, date: string, extra: Record<string, unknown>) =>
+      ({ id, date, weightKg: null, heightCm: 180, waistCm: null, hipCm: null, neckCm: null, skinfolds: {}, notes: '', ...extra }) as never
+    const list = [m('2', '2026-11-20', { weightKg: 79.5 }), m('1', '2026-10-01', { weightKg: 82, waistCm: 90 }), m('3', '2026-11-25', { waistCm: 87 })]
+    expect(bodySeries(list, 'weight', 'male', '1995-01-01').map((p) => p.value)).toEqual([82, 79.5])
+    expect(bodySeries(list, 'waist', 'male', '1995-01-01').map((p) => p.date)).toEqual(['2026-10-01', '2026-11-25'])
+    expect(bodySeries(list, 'fat', 'male', '1995-01-01')).toEqual([])
+
+    const w = (d: Date, energy: number | null, stress: number | null) => s(String(d.getTime()), d, [], { wellness: { energy, sleep: null, soreness: null, stress } })
+    const avg = wellnessAverages([w(new Date(2026, 11, 1), 4, 2), w(new Date(2026, 10, 20), 2, null), w(new Date(2026, 9, 20), 3, 4)], now)
+    const energy = avg.find((x) => x.key === 'energy')!
+    expect(energy.now).toBe(3)
+    expect(energy.before).toBe(3)
+    const stress = avg.find((x) => x.key === 'stress')!
+    expect(stress.now).toBe(2)
+    expect(stress.before).toBe(4)
+    expect(avg.find((x) => x.key === 'sleep')!.now).toBeNull()
+  })
+})
+
+describe('mi progreso: objetivos, medidas propias y análisis', () => {
+  const IND = 'ind-marta'
+  const goal: GoalInput = { title: 'CMJ a 40 cm', source: 'performance', ref: 'cmj', unit: 'cm', better: 'higher', startValue: 34, targetValue: 40, currentValue: null, dueDate: '2027-03-01' }
+  async function seedClient(uid: string, trainerId = TRAINER, status = 'active') {
+    await seed(`users/${uid}`, { role: 'client', displayName: uid, email: `${uid}@test.com`, createdAt: Timestamp.now() })
+    await seed(`clients/${uid}`, { trainerId, displayName: uid, email: `${uid}@test.com`, status, startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  it('objetivos: el cliente y su entrenador los gestionan; nadie más los ve', async () => {
+    await seedClient('laura')
+    const ref = await assertSucceeds(addGoal(db('laura'), { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, goal))
+    // El cliente no puede ponerse otro entrenador ni crear objetivos a otra persona.
+    await assertFails(addGoal(db('laura'), { athleteId: 'laura', trainerId: OTHER_TRAINER, createdBy: 'laura' }, goal))
+    await assertFails(addGoal(db('laura'), { athleteId: 'otra', trainerId: TRAINER, createdBy: 'laura' }, goal))
+    // Su entrenador los ve, crea y edita; otro entrenador no.
+    const own = await getDocs(query(collection(db(TRAINER), 'goals'), where('athleteId', '==', 'laura'), where('trainerId', '==', TRAINER)))
+    expect(own.size).toBe(1)
+    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'goals'), where('athleteId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'goals', ref.id)))
+    await assertSucceeds(addGoal(db(TRAINER), { athleteId: 'laura', trainerId: TRAINER, createdBy: TRAINER }, { ...goal, title: 'Sprint 10 m', ref: 'sprint10', unit: 's', better: 'lower', startValue: 1.95, targetValue: 1.8 }))
+    await assertFails(addGoal(db(OTHER_TRAINER), { athleteId: 'laura', trainerId: OTHER_TRAINER, createdBy: OTHER_TRAINER }, goal))
+    await assertSucceeds(updateGoal(db(TRAINER), ref.id, { ...goal, targetValue: 42 }))
+    await assertFails(updateGoal(db(OTHER_TRAINER), ref.id, goal))
+    await assertSucceeds(setGoalStatus(db('laura'), ref.id, 'completed'))
+    expect((await getDoc(doc(db('laura'), 'goals', ref.id))).data()?.status).toBe('completed')
+    // No se puede cambiar de quién es.
+    await assertFails(updateDoc(doc(db('laura'), 'goals', ref.id), { athleteId: 'otra', updatedAt: serverTimestamp() }))
+    // Datos no válidos.
+    await assertFails(addGoal(db('laura'), { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, { ...goal, title: '' }))
+    await assertFails(addGoal(db('laura'), { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, { ...goal, better: 'mejor' as never }))
+    await assertFails(removeGoal(db(OTHER_TRAINER), ref.id))
+    await assertSucceeds(removeGoal(db('laura'), ref.id))
+  })
+
+  it('objetivos: un cliente desactivado no crea; el independiente y el entrenador tienen los suyos', async () => {
+    await seedClient('pepe', TRAINER, 'disabled')
+    await assertFails(addGoal(db('pepe'), { athleteId: 'pepe', trainerId: TRAINER, createdBy: 'pepe' }, goal))
+    await createOwnAccount(db(IND, 'marta@test.com'), { uid: IND, email: 'marta@test.com', displayName: 'Marta', role: 'independent' })
+    const g = await assertSucceeds(addGoal(db(IND, 'marta@test.com'), { athleteId: IND, trainerId: IND, createdBy: IND }, { ...goal, source: 'manual', ref: '', currentValue: 36 }))
+    await assertFails(getDoc(doc(db(TRAINER), 'goals', g.id)))
+    await assertSucceeds(addGoal(db(TRAINER), { athleteId: TRAINER, trainerId: TRAINER, createdBy: TRAINER }, { ...goal, source: 'body', ref: 'weight', unit: 'kg', better: 'lower', startValue: 82, targetValue: 78 }))
+  })
+
+  it('medidas: el entrenador registra las suyas y los campos de báscula se validan', async () => {
+    const m = { ...{ date: '2026-12-01', weightKg: 80, heightCm: 180, waistCm: null, hipCm: null, chestCm: null, armCm: null, thighCm: null }, skinfolds: EMPTY_SKINFOLDS, notes: '' }
+    await assertSucceeds(addMeasurement(db(TRAINER), TRAINER, TRAINER, { ...m, scaleFatPercent: 18.5, muscleMassKg: 36 }, TRAINER))
+    // Sin createdBy no (tiene que constar que es suya); y nunca para otra persona que no sea cliente suyo.
+    await assertFails(addMeasurement(db(TRAINER), TRAINER, TRAINER, m))
+    await assertFails(addMeasurement(db(TRAINER), TRAINER, 'nadie', m, TRAINER))
+    await assertFails(addMeasurement(db(TRAINER), TRAINER, TRAINER, { ...m, scaleFatPercent: 90 }, TRAINER))
+    const mine = await getDocs(query(collection(db(TRAINER), 'bodyMeasurements'), where('clientId', '==', TRAINER), where('trainerId', '==', TRAINER)))
+    expect(mine.size).toBe(1)
+    expect(mine.docs[0].data().muscleMassKg).toBe(36)
+    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'bodyMeasurements'), where('clientId', '==', TRAINER))))
+  })
+
+  it('progreso de objetivos, periodos, actividad y mapa de días', () => {
+    expect(goalProgress(34, 40, 37)).toBe(0.5)
+    expect(goalProgress(1.95, 1.8, 1.85)).toBeCloseTo(2 / 3, 5)
+    expect(goalProgress(34, 40, 30)).toBe(0)
+    expect(goalProgress(34, 40, null)).toBeNull()
+    expect(goalReached({ better: 'lower', targetValue: 1.8 }, 1.79)).toBe(true)
+    expect(goalReached({ better: 'higher', targetValue: 40 }, 39.9)).toBe(false)
+
+    const now = new Date(2026, 11, 3, 13)
+    const ts = (d: Date) => Timestamp.fromDate(d)
+    const s = (d: Date, mins: number | null, status = 'completed') =>
+      ({ status, startedAt: ts(d), finishedAt: mins == null ? null : ts(new Date(d.getTime() + mins * 60000)), exercises: [{ name: 'A', sets: [{ weightKg: 50, reps: 10, done: true }] }] }) as never
+    const list = [s(new Date(2026, 11, 2, 10), 60), s(new Date(2026, 10, 28, 10), 45), s(new Date(2026, 10, 20, 10), null), s(new Date(2026, 9, 1, 10), 50), s(new Date(2026, 11, 3, 9), 30, 'in_progress')]
+    expect(sessionsInPeriod(list, '7d', now)).toEqual({ now: 2, before: 1 })
+    expect(sessionsInPeriod(list, 'all', now)).toEqual({ now: 4, before: null })
+    const weeks = activityBuckets(list, 'week', '30d', now)
+    expect(weeks[weeks.length - 1]).toMatchObject({ sessions: 1, sets: 1, volume: 500, minutes: 60 })
+    expect(weeks.length).toBeGreaterThanOrEqual(5)
+    const months = activityBuckets(list, 'month', '3m', now)
+    expect(months.map((m) => m.sessions)).toEqual([0, 1, 2, 1]) // 3 meses desde el 3/9: septiembre a diciembre
+    expect(months[2].minutes).toBe(45) // la de sin hora de fin no suma tiempo
+    const heat = activityHeatmap(list, 2, now)
+    expect(heat.weeks).toHaveLength(2)
+    expect(heat.weeks[1][2]).toMatchObject({ date: '2026-12-02', count: 1 })
+    expect(heat.weeks[1][3].count).toBe(0) // hoy solo hay una en curso: no cuenta
+    expect(heat.weeks[1][4].future).toBe(true)
+    expect(heat.trainedDays).toBe(2)
+    expect(heat.restDays).toBe(9)
+    // Sin entrenos antes, los días previos al primero no son descanso.
+    expect(activityHeatmap([list[0]], 2, now).restDays).toBe(1)
+  })
+
+  it('rendimiento: series, comparación entre fechas y radar', () => {
+    const r = (id: string, test: string, category: string, date: string, value: number, label = '') => ({ id, test, category, date, value, label, extra: {} })
+    const results = [
+      r('1', 'cmj', 'power', '2026-09-01', 34),
+      r('2', 'cmj', 'power', '2026-11-01', 39),
+      r('3', 'sprint10', 'speed', '2026-09-01', 1.95),
+      r('4', 'sprint10', 'speed', '2026-11-01', 1.85),
+      r('5', 'rm1', 'strength', '2026-09-01', 100, 'Sentadilla'),
+      r('6', 'rm1', 'strength', '2026-11-01', 70, 'Press banca'),
+      r('7', 'sitReach', 'mobility', '2026-11-01', -2),
+    ]
+    const series = perfSeries(results, (t) => t === 'rm1')
+    expect(series.map((x) => x.key).sort()).toEqual(['cmj', 'rm1|press banca', 'rm1|sentadilla', 'sitReach', 'sprint10'])
+    expect(evaluationDates(results)).toEqual(['2026-09-01', '2026-11-01'])
+    const cmj = series.find((x) => x.key === 'cmj')!
+    expect(valueAt(cmj, '2026-10-15')!.value).toBe(34)
+    expect(valueAt(cmj, '2026-08-01')).toBeNull()
+    const better = (t: string) => (t.startsWith('sprint') ? 'lower' : 'higher') as 'higher' | 'lower'
+    const cats = ['strength', 'power', 'speed', 'agility', 'mobility']
+    const before = radarScores(series, '2026-09-01', better, cats)
+    const after = radarScores(series, '2026-11-01', better, cats)
+    expect(before.power.score).toBeCloseTo((34 / 39) * 100, 5)
+    expect(after.power.score).toBe(100)
+    expect(before.speed.score).toBeCloseTo((1.85 / 1.95) * 100, 5)
+    expect(after.speed.score).toBe(100)
+    expect(before.strength).toEqual({ score: 100, tests: 1 })
+    expect(after.strength.tests).toBe(2)
+    expect(after.agility.score).toBeNull()
+    expect(after.mobility.score).toBeNull() // valor negativo: no entra
+  })
+})
+
+describe('exportar: independiente', () => {
+  it('la persona independiente puede descargar todos sus datos', async () => {
+    const IND = 'ind-exp'
+    const d = db(IND, 'exp@test.com')
+    await createOwnAccount(d, { uid: IND, email: 'exp@test.com', displayName: 'Exp', role: 'independent' })
+    await addGoal(d, { athleteId: IND, trainerId: IND, createdBy: IND }, { title: 'Peso 70', source: 'body', ref: 'weight', unit: 'kg', better: 'lower', startValue: 75, targetValue: 70, currentValue: null, dueDate: '' })
+    const file = await exportTrainerData(d, IND, true)
+    expect(file.collections.clients).toHaveLength(1)
+    expect(file.collections.goals).toHaveLength(1)
   })
 })

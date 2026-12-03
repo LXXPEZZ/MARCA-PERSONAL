@@ -22,6 +22,10 @@ const paths = {
   activity: 'M3 12h4l3-8 4 16 3-8h4',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
   chart: 'M4 4v16h16M8 16v-5M12 16V8M16 16v-3',
+  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  scale: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M9 9a4 4 0 0 1 6 0M12 9l1.5-2',
+  radar: 'M12 3l8.5 6.2-3.3 10H6.8L3.5 9.2zM12 8l4 3-1.5 4.5h-5L8 11z',
 } as const
 
 export type IconName = keyof typeof paths

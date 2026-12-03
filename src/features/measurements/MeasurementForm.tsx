@@ -44,6 +44,7 @@ export function MeasurementForm({
     const src = initial?.skinfolds ?? EMPTY_SKINFOLDS
     return Object.fromEntries(Object.entries(src).map(([k, v]) => [k, show(v)])) as Text<Skinfolds>
   })
+  const [scale, setScale] = useState({ fat: show(initial?.scaleFatPercent ?? null), muscle: show(initial?.muscleMassKg ?? null) })
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [allSites, setAllSites] = useState(() => !sex || Object.entries(initial?.skinfolds ?? {}).some(([k, v]) => v != null && !JP3_SITES[sex].includes(k as keyof Skinfolds)))
   const [busy, setBusy] = useState(false)
@@ -55,15 +56,21 @@ export function MeasurementForm({
     e.preventDefault()
     const nums = Object.fromEntries(PERIMETERS.map(([k]) => [k, parseNumber(values[k])])) as Record<PerimeterKey, number | null>
     const skinfolds = Object.fromEntries(Object.keys(EMPTY_SKINFOLDS).map((k) => [k, parseNumber(folds[k as keyof Skinfolds])])) as unknown as Skinfolds
-    const hasAny = Object.values(nums).some((v) => v != null) || Object.values(skinfolds).some((v) => v != null)
+    const scaleFatPercent = parseNumber(scale.fat)
+    const muscleMassKg = parseNumber(scale.muscle)
+    const hasAny =
+      Object.values(nums).some((v) => v != null) || Object.values(skinfolds).some((v) => v != null) || scaleFatPercent != null || muscleMassKg != null
     if (!date) return setError('Indica la fecha de la medición.')
     if (!hasAny) return setError('Introduce al menos una medida.')
-    const bad = Object.entries(values).find(([, t]) => t.trim() && parseNumber(t) == null) ?? Object.entries(folds).find(([, t]) => t.trim() && parseNumber(t) == null)
+    const bad =
+      Object.entries(values).find(([, t]) => t.trim() && parseNumber(t) == null) ??
+      Object.entries(folds).find(([, t]) => t.trim() && parseNumber(t) == null) ??
+      Object.entries(scale).find(([, t]) => t.trim() && parseNumber(t) == null)
     if (bad) return setError('Hay algún valor que no es un número. Usa solo cifras, con coma o punto.')
     setBusy(true)
     setError(null)
     try {
-      await onSubmit({ date, ...nums, skinfolds, notes })
+      await onSubmit({ date, ...nums, skinfolds, scaleFatPercent, muscleMassKg, notes })
     } catch {
       setError('No se ha podido guardar. Revisa que las medidas sean razonables (por ejemplo, pliegues entre 1 y 80 mm).')
       setBusy(false)
@@ -115,6 +122,15 @@ export function MeasurementForm({
             {allSites ? 'Usar solo 3 pliegues' : 'Medir los 7 pliegues'}
           </button>
         )}
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-semibold">Báscula de bioimpedancia (opcional)</legend>
+        <p className="-mt-1 text-xs text-faint">Solo si tienes una báscula que lo mida. Se guarda tal cual, sin cálculos.</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="% de grasa (%)" inputMode="decimal" value={scale.fat} onChange={(e) => setScale((s) => ({ ...s, fat: e.target.value }))} />
+          <Field label="Masa muscular (kg)" inputMode="decimal" value={scale.muscle} onChange={(e) => setScale((s) => ({ ...s, muscle: e.target.value }))} />
+        </div>
       </fieldset>
 
       <TextArea label="Notas (opcional)" value={notes} maxLength={1000} rows={2} onChange={(e) => setNotes(e.target.value)} />

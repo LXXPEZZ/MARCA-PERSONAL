@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button'
 import { Card, Eyebrow } from '../../components/ui/Card'
 import { Icon } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
+import { BarChart } from '../../components/charts/BarChart'
 import { DASHBOARD_WINDOW_DAYS, computeDashboard, type Attention } from '../../lib/dashboard'
 import { greeting, todayLabel } from '../../lib/dates'
 import { sessionSummary } from '../../lib/sessions'
@@ -25,51 +26,6 @@ function Stat({ label, value, loading, hint }: { label: string; value: number | 
       <p className="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">{loading ? '–' : value}</p>
       {hint && <p className="text-xs text-faint">{hint}</p>}
     </Card>
-  )
-}
-
-/** Barras de una sola serie: el título dice qué es, así que no lleva leyenda. Valor encima de cada barra con datos. */
-function BarChart({ title, data, label }: { title: string; data: { key: string; label: string; full: string; count: number }[]; label: string }) {
-  const max = Math.max(1, ...data.map((d) => d.count))
-  const H = 120
-  return (
-    <figure className="flex flex-col gap-3">
-      <figcaption className="text-sm font-medium text-muted">{title}</figcaption>
-      <div className="grid items-end gap-[2px]" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))`, height: H + 22 }} aria-hidden="true">
-        {data.map((d) => {
-          const h = d.count ? Math.max(6, (d.count / max) * H) : 2
-          return (
-            <div key={d.key} className="group flex flex-col items-center justify-end gap-1" title={`${d.full}: ${d.count} ${label}`}>
-              <span className="text-xs tabular-nums text-muted">{d.count || ''}</span>
-              <div
-                className={`w-full max-w-10 rounded-t-[4px] transition-colors ${d.count ? 'bg-accent group-hover:bg-accent-strong' : 'bg-line'}`}
-                style={{ height: h }}
-              />
-            </div>
-          )
-        })}
-      </div>
-      <div className="grid gap-[2px] text-center text-[11px] text-faint" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }} aria-hidden="true">
-        {data.map((d) => (
-          <span key={d.key} className="truncate first-letter:uppercase">
-            {d.label}
-          </span>
-        ))}
-      </div>
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.key}>
-              <th scope="row">{d.full}</th>
-              <td>
-                {d.count} {label}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </figure>
   )
 }
 

@@ -74,9 +74,14 @@ export function ProgramsPage() {
             {self ? 'Semanas, días y bloques. Crea tus rutinas y entrena con ellas desde «Hoy».' : 'Semanas, días y bloques. Crea plantillas y asígnalas a tus clientes.'}
           </p>
         </div>
-        <Button onClick={() => navigate(`${base}/rutinas/nueva`)}>
-          <Icon name="plus" size={18} /> Nueva rutina
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => navigate(`${base}/ejercicios`)}>
+            <Icon name="dumbbell" size={18} /> {self ? 'Mis ejercicios' : 'Biblioteca de ejercicios'}
+          </Button>
+          <Button onClick={() => navigate(`${base}/rutinas/nueva`)}>
+            <Icon name="plus" size={18} /> Nueva rutina
+          </Button>
+        </div>
       </header>
 
       <div className="flex gap-2" role="tablist" aria-label="Tipo de rutina">

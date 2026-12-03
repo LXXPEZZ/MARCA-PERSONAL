@@ -1,11 +1,11 @@
 import { useAuth } from '../features/auth/AuthProvider'
 import { AppShell, type NavItem } from './AppShell'
 
-/** Quien entrena por su cuenta: su día, sus rutinas, su biblioteca, su rendimiento y su perfil. */
+/** Quien entrena por su cuenta: su día, sus rutinas (con su biblioteca de ejercicios), su progreso, su rendimiento y su perfil. */
 const nav: NavItem[] = [
   { to: '/independiente', label: 'Hoy', icon: 'home', end: true },
   { to: '/independiente/rutinas', label: 'Rutinas', icon: 'clipboard' },
-  { to: '/independiente/ejercicios', label: 'Ejercicios', icon: 'dumbbell' },
+  { to: '/independiente/progreso', label: 'Progreso', icon: 'chart' },
   { to: '/independiente/rendimiento', label: 'Rendimiento', icon: 'activity' },
   { to: '/independiente/perfil', label: 'Perfil', icon: 'user' },
 ]

@@ -90,6 +90,12 @@ export function MeasurementCard({
         <Stat label="Masa grasa" value={r.fatMassKg != null ? n1.format(r.fatMassKg) : null} unit="kg">
           <Delta now={r.fatMassKg} before={prevR?.fatMassKg ?? null} unit="kg" goodWhenDown />
         </Stat>
+        <Stat label="Grasa (báscula)" value={m.scaleFatPercent != null ? n1.format(m.scaleFatPercent) : null} unit="%">
+          <Delta now={m.scaleFatPercent ?? null} before={previous?.scaleFatPercent ?? null} unit="pts" goodWhenDown />
+        </Stat>
+        <Stat label="Masa muscular (báscula)" value={m.muscleMassKg != null ? n1.format(m.muscleMassKg) : null} unit="kg">
+          <Delta now={m.muscleMassKg ?? null} before={previous?.muscleMassKg ?? null} unit="kg" goodWhenDown={false} />
+        </Stat>
         <Stat label="IMC" value={r.bmi != null ? n1.format(r.bmi) : null} />
         <Stat label="Cintura / altura" value={r.waistHeight != null ? n2.format(r.waistHeight) : null} />
         <Stat label="Cintura / cadera" value={r.waistHip != null ? n2.format(r.waistHip) : null} />

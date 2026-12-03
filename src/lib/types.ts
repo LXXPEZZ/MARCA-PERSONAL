@@ -151,6 +151,10 @@ export interface BodyMeasurementDoc {
   thighCm: number | null
   /** Pliegues en mm. */
   skinfolds: Skinfolds
+  /** % de grasa que marca una báscula de bioimpedancia (opcional; no se calcula). */
+  scaleFatPercent?: number | null
+  /** Masa muscular en kg que marca una báscula de bioimpedancia (opcional). */
+  muscleMassKg?: number | null
   notes: string
   /** Quién la registró (si falta, el entrenador). El cliente solo puede cambiar las suyas. */
   createdBy?: string
@@ -270,4 +274,28 @@ export interface VelocityTestDoc {
   captureFps: number
   notes: string
   createdAt: Timestamp
+}
+
+/**
+ * goals/{id}: un objetivo personal. Si va enlazado a una prueba de RENDIMIENTO (source 'performance', ref = clave de la prueba)
+ * o a una medida corporal (source 'body', ref = métrica), el valor actual sale del último registro; si es manual, de currentValue.
+ */
+export interface GoalDoc {
+  athleteId: string
+  trainerId: string
+  createdBy: string
+  title: string
+  source: 'performance' | 'body' | 'manual'
+  ref: string
+  unit: string
+  better: 'higher' | 'lower'
+  startValue: number
+  targetValue: number
+  currentValue: number | null
+  /** AAAA-MM-DD o '' */
+  dueDate: string
+  status: 'active' | 'completed'
+  completedAt: Timestamp | null
+  createdAt: Timestamp
+  updatedAt: Timestamp
 }

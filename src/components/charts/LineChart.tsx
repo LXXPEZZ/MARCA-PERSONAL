@@ -32,7 +32,20 @@ function niceTicks(min: number, max: number, count = 4): number[] {
  * Evolución de una prueba: una sola serie, así que el título hace de leyenda.
  * Eje X proporcional al tiempo. Cada punto muestra su valor al pasar el ratón o al tocarlo.
  */
-export function LineChart({ points, unit, format, title }: { points: Point[]; unit: string; format: (v: number) => string; title: string }) {
+export function LineChart({
+  points,
+  unit,
+  format,
+  title,
+  target,
+}: {
+  points: Point[]
+  unit: string
+  format: (v: number) => string
+  title: string
+  /** Línea discontinua de referencia (p. ej. el objetivo). */
+  target?: { value: number; label: string }
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(600)
   const [active, setActive] = useState<string | null>(null)
@@ -47,7 +60,7 @@ export function LineChart({ points, unit, format, title }: { points: Point[]; un
 
   const H = 200
   const pad = { l: 44, r: 16, t: 16, b: 28 }
-  const values = points.map((p) => p.value)
+  const values = [...points.map((p) => p.value), ...(target ? [target.value] : [])]
   const ticks = niceTicks(Math.min(...values), Math.max(...values))
   const yMin = ticks[0]
   const yMax = ticks[ticks.length - 1]
@@ -83,6 +96,14 @@ export function LineChart({ points, unit, format, title }: { points: Point[]; un
                 {dateFmt.format(new Date(tMax))}
               </text>
             </>
+          )}
+          {target && (
+            <g>
+              <line x1={pad.l} x2={width - pad.r} y1={y(target.value)} y2={y(target.value)} stroke="var(--color-success)" strokeWidth="1.5" strokeDasharray="6 4" />
+              <text x={pad.l + 6} y={y(target.value) - 6} fontSize="11" fontWeight="600" fill="var(--color-muted)">
+                {target.label}: {format(target.value)} {unit}
+              </text>
+            </g>
           )}
           <path d={path} fill="none" stroke="var(--color-accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           {shown && <line x1={shown.cx} x2={shown.cx} y1={pad.t} y2={H - pad.b} stroke="var(--color-faint)" strokeDasharray="3 3" />}

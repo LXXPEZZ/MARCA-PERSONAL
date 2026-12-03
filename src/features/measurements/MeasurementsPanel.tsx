@@ -24,11 +24,14 @@ export function MeasurementsPanel({
   trainerId,
   as = 'coach',
   viewerId,
+  fatHint,
 }: {
   client: WithId<ClientDoc>
   trainerId: string
   as?: 'coach' | 'client' | 'self'
   viewerId?: string
+  /** Sustituye el aviso de que faltan sexo y fecha de nacimiento (p. ej. para el entrenador, que no tiene ficha). */
+  fatHint?: string
 }) {
   const list = useMeasurements(client.id, as === 'client' ? undefined : trainerId)
   const [mode, setMode] = useState<'new' | string | null>(null)
@@ -58,7 +61,7 @@ export function MeasurementsPanel({
 
       {(!sex || !client.birthDate) && (
         <Notice tone="info">
-          Para calcular el % de grasa hacen falta el sexo y la fecha de nacimiento{as === 'coach' ? ' en la ficha' : ' en tu perfil'}.
+          {fatHint ?? `Para calcular el % de grasa hacen falta el sexo y la fecha de nacimiento${as === 'coach' ? ' en la ficha' : ' en tu perfil'}.`}
         </Notice>
       )}
       {error && <Notice tone="error">{error}</Notice>}
@@ -74,7 +77,7 @@ export function MeasurementsPanel({
             onCancel={() => setMode(null)}
             onSubmit={async (m) => {
               if (editing) await updateMeasurement(db, editing.id, m)
-              else await addMeasurement(db, trainerId, client.id, m, as === 'client' ? viewerId : undefined)
+              else await addMeasurement(db, trainerId, client.id, m, as === 'coach' ? undefined : viewerId ?? client.id)
               setMode(null)
             }}
           />
