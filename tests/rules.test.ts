@@ -32,6 +32,7 @@ import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMet
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
+import { computeDashboard } from '../src/lib/dashboard'
 import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
@@ -872,5 +873,47 @@ describe('sensaciones y RIR real', () => {
     await assertFails(updateDoc(ref, { wellness: 'bien', updatedAt: serverTimestamp() }))
     const snap = await getDoc(doc(db(TRAINER), 'sessions', ref.id))
     expect(snap.data()?.wellness).toEqual(good)
+  })
+})
+
+describe('panel del entrenador', () => {
+  const ts = (d: Date) => Timestamp.fromDate(d)
+  const client = (id: string, name: string, start = new Date(2026, 9, 1)) =>
+    ({ id, displayName: name, status: 'active', trainerId: TRAINER, startDate: ts(start) }) as never
+  const session = (clientId: string, d: Date, extra: Record<string, unknown> = {}) =>
+    ({ id: `${clientId}-${d.getTime()}`, clientId, trainerId: TRAINER, status: 'completed', startedAt: ts(d), exercises: [], notes: '', ...extra }) as never
+
+  it('calcula semana, inactivos, sensaciones y rutinas', () => {
+    const now = new Date(2026, 11, 3, 13) // jueves 3/12
+    const clients = [client('ana', 'Ana'), client('bea', 'Bea'), client('carla', 'Carla'), client('dani', 'Dani', new Date(2026, 11, 1))]
+    const sessions = [
+      session('ana', new Date(2026, 11, 1, 10), { wellness: { energy: 2, sleep: 4, soreness: null, stress: null } }),
+      session('ana', new Date(2026, 10, 25, 10)),
+      session('bea', new Date(2026, 10, 20, 10)),
+      session('ana', new Date(2026, 11, 3, 12), { status: 'in_progress' }),
+    ]
+    const d = computeDashboard(clients, sessions, [{ clientId: 'ana', status: 'active' }, { clientId: 'bea', status: 'draft' }], now)
+    expect(d.activeClients).toBe(4)
+    expect(d.sessionsThisWeek).toBe(1)
+    expect(d.sessionsLastWeek).toBe(1)
+    expect(d.activeThisWeek).toBe(1)
+    expect(d.activePrograms).toBe(1)
+    expect(d.daily.map((x) => x.count)).toEqual([0, 0, 0, 0, 1, 0, 0])
+    expect(d.weekly.map((x) => x.count)).toEqual([0, 1, 1, 1])
+    expect(d.inProgress).toHaveLength(1)
+    const texts = d.attention.map((a) => `${a.client.displayName}: ${a.text}`)
+    expect(texts).toContain('Carla: Sin entrenar en más de 4 semanas')
+    expect(texts).toContain('Bea: 13 días sin entrenar')
+    expect(texts).toContain('Ana: Último entreno: poca energía')
+    expect(texts).toContain('Bea: Sin rutina activa')
+    // Dani se dio de alta hace 2 días: no se le marca como inactivo.
+    expect(texts.some((t) => t.startsWith('Dani:') && t.includes('entrenar'))).toBe(false)
+    expect(d.attention[0].client.displayName).toBe('Carla')
+  })
+
+  it('el entrenador puede leer las sesiones recientes de sus clientes y nadie más', async () => {
+    const since = Timestamp.fromMillis(Date.now() - 28 * DAY)
+    await assertSucceeds(getDocs(query(collection(db(TRAINER), 'sessions'), where('trainerId', '==', TRAINER), where('startedAt', '>=', since))))
+    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'sessions'), where('trainerId', '==', TRAINER), where('startedAt', '>=', since))))
   })
 })
