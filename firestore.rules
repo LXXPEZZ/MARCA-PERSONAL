@@ -20,10 +20,25 @@ service cloud.firestore {
       return /databases/$(database)/documents/$(collection)/$(id);
     }
 
-    function isTrainer() {
+    // Modalidad de la cuenta: 'trainer', 'client' o 'independent'.
+    function hasRole(wanted) {
       return signedIn()
         && exists(docPath('users', uid()))
-        && get(docPath('users', uid())).data.role == 'trainer';
+        && get(docPath('users', uid())).data.role == wanted;
+    }
+
+    function isTrainer() {
+      return hasRole('trainer');
+    }
+
+    // Entrena por su cuenta: es «su propio entrenador» (trainerId = clientId = su uid).
+    function isIndependent() {
+      return hasRole('independent');
+    }
+
+    // Quien prepara rutinas y tiene biblioteca: el entrenador o la persona independiente.
+    function isCoach() {
+      return isTrainer() || isIndependent();
     }
 
     function isStr(value, min, max) {
@@ -52,9 +67,10 @@ service cloud.firestore {
     }
 
     // ---------- Usuarios ----------
-    // users/{uid}: rol (trainer o client), nombre y email.
-    // La cuenta de entrenador se marca a mano desde la consola de Firebase (las reglas no la permiten).
-    // Un cliente solo puede crear su documento al canjear una invitación válida en la misma operación.
+    // users/{uid}: modalidad (trainer, client o independent), nombre y email. Se elige al darse de alta y no se puede cambiar.
+    // - Cliente: solo al canjear una invitación válida en la misma operación.
+    // - Entrenador o independiente: lo elige la propia persona. El independiente crea a la vez su ficha
+    //   clients/{uid} con trainerId = su uid, así nadie más puede ver sus datos.
 
     function inviteClaimedBy(code) {
       let invite = getAfter(docPath('invites', code)).data;
@@ -82,6 +98,19 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && isStr(request.resource.data.inviteId, 12, 64)
         && inviteClaimedBy(request.resource.data.inviteId);
+
+      allow create: if signedIn()
+        && userId == uid()
+        && request.resource.data.keys().hasOnly(['role', 'displayName', 'email', 'createdAt', 'privacyAcceptedAt'])
+        && request.resource.data.keys().hasAll(['role', 'displayName', 'email', 'createdAt', 'privacyAcceptedAt'])
+        && request.resource.data.role in ['trainer', 'independent']
+        && request.resource.data.privacyAcceptedAt == request.time
+        && request.resource.data.createdAt == request.time
+        && isStr(request.resource.data.displayName, 1, 80)
+        && request.resource.data.email == request.auth.token.email
+        && (request.resource.data.role == 'trainer'
+          || (existsAfter(docPath('clients', uid()))
+            && getAfter(docPath('clients', uid())).data.trainerId == uid()));
 
       allow update, delete: if false;
     }
@@ -137,10 +166,12 @@ service cloud.firestore {
     // clientExercises/{id}: el entrenador añade a cada cliente los ejercicios que quiera, con su vídeo.
     // El cliente solo puede leer los suyos. Solo su entrenador los crea, edita y quita.
 
+    // Puede gestionar a esta persona: es su entrenador, o es él mismo y entrena por su cuenta.
     function ownsClient(clientId) {
-      return isTrainer()
-        && exists(docPath('clients', clientId))
-        && get(docPath('clients', clientId)).data.trainerId == uid();
+      return (isTrainer()
+          && exists(docPath('clients', clientId))
+          && get(docPath('clients', clientId)).data.trainerId == uid())
+        || (isIndependent() && clientId == uid());
     }
 
     function validClientExercise(data) {
@@ -177,8 +208,8 @@ service cloud.firestore {
     }
 
     // ---------- Mediciones corporales ----------
-    // bodyMeasurements/{id}: el entrenador registra las medidas de su cliente. El cliente solo las lee.
-    // Son datos de salud: nadie más puede verlas.
+    // bodyMeasurements/{id}: medidas de una persona. Las registra su entrenador, la persona independiente o el
+    // propio cliente (que solo puede cambiar o borrar las que registró él). Son datos de salud: nadie más puede verlas.
 
     function validSkinfolds(s) {
       return s is map
@@ -190,9 +221,9 @@ service cloud.firestore {
     }
 
     function validMeasurement(data) {
-      return data.keys().hasOnly(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
         && data.keys().hasAll(['trainerId', 'clientId', 'date', 'weightKg', 'heightCm', 'waistCm', 'hipCm', 'chestCm', 'armCm', 'thighCm', 'skinfolds', 'notes', 'createdAt', 'updatedAt'])
-        && data.trainerId == uid()
+        && (!('createdBy' in data) || data.createdBy is string)
         && isDateStr(data.date, false)
         && optNum(data.weightKg, 20, 300)
         && optNum(data.heightCm, 100, 250)
@@ -211,16 +242,32 @@ service cloud.firestore {
         && (resource.data.clientId == uid() || (isTrainer() && resource.data.trainerId == uid()));
 
       allow create: if validMeasurement(request.resource.data)
-        && ownsClient(request.resource.data.clientId)
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && (
+          // Su entrenador (o la persona independiente para sí misma).
+          (request.resource.data.trainerId == uid()
+            && request.resource.data.get('createdBy', uid()) == uid()
+            && ownsClient(request.resource.data.clientId))
+          ||
+          // El propio cliente, con su entrenador para que pueda verlas.
+          (request.resource.data.clientId == uid()
+            && request.resource.data.get('createdBy', '') == uid()
+            && exists(docPath('clients', uid()))
+            && myClientDoc().status == 'active'
+            && request.resource.data.trainerId == myClientDoc().trainerId)
+        );
 
-      allow update: if isTrainer()
-        && resource.data.trainerId == uid()
-        && validMeasurement(request.resource.data)
+      allow update: if validMeasurement(request.resource.data)
         && request.resource.data.clientId == resource.data.clientId
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && request.resource.data.trainerId == resource.data.trainerId
+        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+        && request.resource.data.createdAt == resource.data.createdAt
+        && ((resource.data.trainerId == uid() && ownsClient(resource.data.clientId))
+          || resource.data.get('createdBy', '') == uid());
 
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if signedIn()
+        && ((resource.data.trainerId == uid() && ownsClient(resource.data.clientId))
+          || resource.data.get('createdBy', '') == uid());
     }
 
     // ---------- Entrenamientos realizados ----------
@@ -327,7 +374,7 @@ service cloud.firestore {
         );
 
       allow update: if false;
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if signedIn() && resource.data.trainerId == uid() && ownsClient(resource.data.clientId);
     }
 
     // ---------- Pruebas de velocidad de la carga ----------
@@ -365,11 +412,12 @@ service cloud.firestore {
         );
 
       allow update: if false;
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if signedIn() && resource.data.trainerId == uid() && ownsClient(resource.data.clientId);
     }
 
     // ---------- Fichas de cliente ----------
-    // clients/{uid del cliente}: ficha que gestiona el entrenador.
+    // clients/{uid del cliente}: ficha de gestión (estado, fecha de inicio, entrenador).
+    // Las respuestas del propio cliente van aparte, en clientProfiles. El independiente tiene la suya con trainerId = su uid.
 
     function validClientCreate(data) {
       let user = getAfter(docPath('users', uid())).data;
@@ -378,6 +426,23 @@ service cloud.firestore {
         && invite.usedBy == uid()
         && data.trainerId == invite.trainerId
         && data.displayName == invite.displayName
+        && data.email == request.auth.token.email
+        && data.status == 'active'
+        && data.startDate == request.time
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && data.goals == ''
+        && data.equipment == ''
+        && isStr(data.timezone, 1, 64);
+    }
+
+    // Alta de una persona independiente: su ficha y su usuario se crean juntos, y es su propio entrenador.
+    function validIndependentCreate(data) {
+      let user = getAfter(docPath('users', uid())).data;
+      return !exists(docPath('users', uid()))
+        && user.role == 'independent'
+        && data.trainerId == uid()
+        && data.displayName == user.displayName
         && data.email == request.auth.token.email
         && data.status == 'active'
         && data.startDate == request.time
@@ -398,7 +463,7 @@ service cloud.firestore {
         && clientId == uid()
         && request.resource.data.keys().hasOnly(['trainerId', 'displayName', 'email', 'status', 'startDate', 'goals', 'equipment', 'timezone', 'createdAt', 'updatedAt'])
         && request.resource.data.keys().hasAll(['trainerId', 'displayName', 'email', 'status', 'startDate', 'goals', 'equipment', 'timezone', 'createdAt', 'updatedAt'])
-        && validClientCreate(request.resource.data);
+        && (validIndependentCreate(request.resource.data) || validClientCreate(request.resource.data));
 
       allow update: if
         // El entrenador edita la ficha de sus clientes, sin poder cambiar a quién pertenece.
@@ -420,6 +485,20 @@ service cloud.firestore {
           && isStr(request.resource.data.equipment, 0, 1000)
           && isStr(request.resource.data.timezone, 1, 64)
           && request.resource.data.startDate is timestamp
+          && request.resource.data.updatedAt == request.time)
+        ||
+        // La persona independiente edita sus datos y objetivos (no su estado ni a quién pertenece).
+        (signedIn()
+          && clientId == uid()
+          && resource.data.trainerId == uid()
+          && changed().hasOnly(['displayName', 'goals', 'equipment', 'timezone', 'sex', 'birthDate', 'level', 'updatedAt'])
+          && request.resource.data.get('sex', '') in ['', 'male', 'female']
+          && request.resource.data.get('level', '') in ['', 'beginner', 'intermediate', 'advanced', 'competitive']
+          && isDateStr(request.resource.data.get('birthDate', ''), true)
+          && isStr(request.resource.data.displayName, 1, 80)
+          && isStr(request.resource.data.goals, 0, 2000)
+          && isStr(request.resource.data.equipment, 0, 1000)
+          && isStr(request.resource.data.timezone, 1, 64)
           && request.resource.data.updatedAt == request.time)
         ||
         // El cliente solo puede actualizar su zona horaria.
@@ -463,16 +542,16 @@ service cloud.firestore {
     }
 
     match /exerciseLibrary/{exerciseId} {
-      allow get: if isTrainer() && resource.data.trainerId == uid();
-      allow list: if isTrainer() && resource.data.trainerId == uid();
-      allow create: if isTrainer()
+      allow get: if isCoach() && resource.data.trainerId == uid();
+      allow list: if isCoach() && resource.data.trainerId == uid();
+      allow create: if isCoach()
         && validLibraryExercise(request.resource.data)
         && request.resource.data.createdAt == request.time;
-      allow update: if isTrainer()
+      allow update: if isCoach()
         && resource.data.trainerId == uid()
         && validLibraryExercise(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if isCoach() && resource.data.trainerId == uid();
     }
 
     // ---------- Notas privadas del entrenador ----------
@@ -513,22 +592,22 @@ service cloud.firestore {
 
     match /programs/{programId} {
       allow get, list: if signedIn()
-        && ((isTrainer() && resource.data.trainerId == uid())
+        && ((isCoach() && resource.data.trainerId == uid())
           || (resource.data.clientId == uid() && resource.data.status == 'active'));
-      allow create: if isTrainer()
+      allow create: if isCoach()
         && validProgram(request.resource.data)
         && request.resource.data.createdAt == request.time;
-      allow update: if isTrainer()
+      allow update: if isCoach()
         && resource.data.trainerId == uid()
         && validProgram(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if isCoach() && resource.data.trainerId == uid();
     }
 
     // programChanges/{id}: historial de cambios de cada rutina. Se escribe junto con la rutina y no se puede editar.
     match /programChanges/{changeId} {
-      allow get, list: if isTrainer() && resource.data.trainerId == uid();
-      allow create: if isTrainer()
+      allow get, list: if isCoach() && resource.data.trainerId == uid();
+      allow create: if isCoach()
         && request.resource.data.keys().hasOnly(['trainerId', 'programId', 'summary', 'at'])
         && request.resource.data.keys().hasAll(['trainerId', 'programId', 'summary', 'at'])
         && request.resource.data.trainerId == uid()
@@ -539,7 +618,117 @@ service cloud.firestore {
         && request.resource.data.summary.size() >= 1 && request.resource.data.summary.size() <= 50
         && request.resource.data.at == request.time;
       allow update: if false;
-      allow delete: if isTrainer() && resource.data.trainerId == uid();
+      allow delete: if isCoach() && resource.data.trainerId == uid();
+    }
+
+    // ---------- Ficha que rellena el cliente ----------
+    // clientProfiles/{uid del cliente}: sus datos personales, deportivos, de salud y hábitos.
+    // Solo el cliente la escribe. Su entrenador la lee (trainerId) pero no la cambia; sus observaciones van en clientPrivate.
+
+    function optStr(data, key, max) {
+      return isStr(data[key], 0, max);
+    }
+
+    function validIntake(data) {
+      return data.keys().hasOnly(['trainerId', 'fullName', 'birthDate', 'sex', 'heightCm', 'weightKg', 'phone', 'sport', 'level',
+          'experience', 'goals', 'frequency', 'availability', 'pastInjuries', 'currentInjuries', 'limitations', 'pain',
+          'avoidExercises', 'otherNotes', 'sleepHours', 'dailyActivity', 'preferences', 'equipment', 'completedAt', 'updatedAt'])
+        && data.keys().hasAll(['trainerId', 'fullName', 'birthDate', 'sex', 'heightCm', 'weightKg', 'phone', 'sport', 'level',
+          'experience', 'goals', 'frequency', 'availability', 'pastInjuries', 'currentInjuries', 'limitations', 'pain',
+          'avoidExercises', 'otherNotes', 'sleepHours', 'dailyActivity', 'preferences', 'equipment', 'completedAt', 'updatedAt'])
+        && isStr(data.fullName, 1, 80)
+        && isDateStr(data.birthDate, false)
+        && data.sex in ['', 'male', 'female']
+        && optNum(data.heightCm, 100, 250)
+        && optNum(data.weightKg, 20, 300)
+        && optStr(data, 'phone', 30) && data.phone.matches('^[0-9+() .-]*$')
+        && optStr(data, 'sport', 200)
+        && data.level in ['', 'beginner', 'intermediate', 'advanced', 'competitive']
+        && optStr(data, 'experience', 1000)
+        && isStr(data.goals, 1, 2000)
+        && optStr(data, 'frequency', 100)
+        && optStr(data, 'availability', 1000)
+        && optStr(data, 'pastInjuries', 2000) && optStr(data, 'currentInjuries', 2000)
+        && optStr(data, 'limitations', 2000) && optStr(data, 'pain', 2000)
+        && optStr(data, 'avoidExercises', 1000) && optStr(data, 'otherNotes', 2000)
+        && optNum(data.sleepHours, 0, 16)
+        && data.dailyActivity in ['', 'low', 'moderate', 'high']
+        && optStr(data, 'preferences', 1000) && optStr(data, 'equipment', 1000)
+        && data.updatedAt == request.time;
+    }
+
+    match /clientProfiles/{clientId} {
+      allow get: if signedIn()
+        && (clientId == uid()
+          || (ownsClient(clientId) && (resource == null || resource.data.trainerId == uid())));
+      allow list: if false;
+
+      allow create, update: if hasRole('client')
+        && clientId == uid()
+        && exists(docPath('clients', uid()))
+        && validIntake(request.resource.data)
+        && request.resource.data.trainerId == myClientDoc().trainerId
+        && (resource == null
+          ? request.resource.data.completedAt == request.time
+          : request.resource.data.completedAt == resource.data.completedAt);
+
+      allow delete: if false;
+    }
+
+    // ---------- Rendimiento ----------
+    // performanceTests/{id}: un resultado de una prueba (fuerza, potencia, velocidad, agilidad, resistencia, movilidad).
+    // athleteId: de quién es. trainerId: quién más puede verla: su entrenador, o la propia persona si no tiene.
+    // Así cada persona tiene sus datos y un entrenador solo ve los de sus clientes vinculados.
+    // El catálogo de pruebas está en la app: aquí se valida la forma general para poder añadir pruebas sin cambiar reglas.
+
+    // Quién puede ver los datos de la persona que ha iniciado sesión: su entrenador si es cliente; si no, ella misma.
+    function myCoach() {
+      return exists(docPath('clients', uid())) ? get(docPath('clients', uid())).data.trainerId : uid();
+    }
+
+    function myAccessActive() {
+      return !exists(docPath('clients', uid())) || get(docPath('clients', uid())).data.status == 'active';
+    }
+
+    function validPerformance(data) {
+      return data.keys().hasOnly(['athleteId', 'trainerId', 'createdBy', 'test', 'category', 'date', 'value', 'extra', 'label', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['athleteId', 'trainerId', 'createdBy', 'test', 'category', 'date', 'value', 'extra', 'label', 'notes', 'createdAt', 'updatedAt'])
+        && isStr(data.test, 2, 30) && data.test.matches('^[A-Za-z0-9]+$')
+        && data.category in ['strength', 'power', 'speed', 'agility', 'endurance', 'mobility']
+        && isDateStr(data.date, false)
+        && (data.value is int || data.value is float) && data.value >= -1000 && data.value <= 100000
+        && data.extra is map && data.extra.size() <= 8
+        && isStr(data.label, 0, 80)
+        && isStr(data.notes, 0, 1000)
+        && data.updatedAt == request.time;
+    }
+
+    match /performanceTests/{testId} {
+      allow get, list: if signedIn()
+        && (resource.data.athleteId == uid() || (isTrainer() && resource.data.trainerId == uid()));
+
+      allow create: if validPerformance(request.resource.data)
+        && request.resource.data.createdBy == uid()
+        && request.resource.data.createdAt == request.time
+        && (
+          // La propia persona (cliente, independiente o entrenador para sí mismo).
+          (request.resource.data.athleteId == uid()
+            && myAccessActive()
+            && request.resource.data.trainerId == myCoach())
+          ||
+          // El entrenador, para un cliente suyo.
+          (isTrainer()
+            && request.resource.data.trainerId == uid()
+            && ownsClient(request.resource.data.athleteId))
+        );
+
+      // Corrige quien la registró; no se puede cambiar de quién es ni qué prueba es.
+      allow update: if validPerformance(request.resource.data)
+        && resource.data.createdBy == uid()
+        && changed().hasOnly(['date', 'value', 'extra', 'label', 'notes', 'updatedAt']);
+
+      allow delete: if signedIn()
+        && (resource.data.createdBy == uid() || (isTrainer() && resource.data.trainerId == uid()));
     }
   }
 }

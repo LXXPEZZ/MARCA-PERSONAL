@@ -1,14 +1,17 @@
+import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { formatDate } from '../../lib/dates'
+import { emptyIntake, intakeToFields, withIntake } from '../../lib/intake'
 import { logout, useClient } from '../auth/AuthProvider'
 import { ExportCard } from '../backup/ExportCard'
-import { MyMeasurements } from '../measurements/MyMeasurements'
-import { JumpSection } from '../jump/JumpSection'
-import { VelocitySection } from '../jump/VelocitySection'
+import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
+import { IntakeForm } from './IntakeForm'
+import { IntakeView } from './IntakeView'
 
 export function ClientProfile() {
-  const { user, profile, client } = useClient()
+  const { user, profile, client, intake } = useClient()
+  const [editing, setEditing] = useState(false)
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Perfil</h1>
@@ -22,15 +25,39 @@ export function ClientProfile() {
           <dd>{formatDate(client?.startDate)}</dd>
         </dl>
       </Card>
-      {client?.goals && (
-        <Card className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-muted">Tus objetivos</h2>
-          <p className="whitespace-pre-line">{client.goals}</p>
-        </Card>
-      )}
-      {client && <MyMeasurements clientId={user.uid} client={client} />}
-      {client && <JumpSection clientId={user.uid} trainerId={client.trainerId} viewerId={user.uid} role="client" clientName={profile.displayName} />}
-      {client && <VelocitySection clientId={user.uid} trainerId={client.trainerId} viewerId={user.uid} role="client" />}
+
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">Mi ficha</h2>
+            <p className="mt-1 text-sm text-muted">Tu entrenador la ve para preparar tus entrenamientos. Mantenla al día.</p>
+          </div>
+          {!editing && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Editar ficha
+            </Button>
+          )}
+        </div>
+        {editing ? (
+          <IntakeForm
+            uid={user.uid}
+            trainerId={client?.trainerId ?? ''}
+            initial={intake ? intakeToFields(intake) : emptyIntake(client, profile.displayName)}
+            existing={intake}
+            submitLabel="Guardar ficha"
+            onSaved={() => setEditing(false)}
+          />
+        ) : intake ? (
+          <IntakeView data={intakeToFields(intake)} doc={intake} />
+        ) : null}
+        {editing && (
+          <Button variant="ghost" onClick={() => setEditing(false)}>
+            Cancelar
+          </Button>
+        )}
+      </Card>
+
+      {client && <MeasurementsPanel client={withIntake(user.uid, client, intake)} trainerId={client.trainerId} as="client" viewerId={user.uid} />}
       <ExportCard scope="client" uid={user.uid} />
       <Button variant="secondary" size="lg" block onClick={() => logout()}>
         Cerrar sesión

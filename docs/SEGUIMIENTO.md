@@ -155,3 +155,21 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   (`src/lib/dashboard.ts`). Necesita un índice nuevo de Firestore (`sessions`: trainerId + startedAt) que se crea al publicar;
   tarda unos minutos y, mientras, la actividad puede salir con error.
 - 54 pruebas OK (2 nuevas: el cálculo del panel y que la consulta por fechas solo devuelve sesiones propias).
+
+## 03/12/2026 · Tres modalidades, sección Rendimiento y ficha del cliente
+
+- **Registro abierto** (`/registro`): email y contraseña o Google. La primera vez se elige modalidad con tres tarjetas:
+  **Entrenamiento independiente**, **Soy entrenador** o **Soy cliente** (pide el código de su entrenador). Se guarda en
+  `users/{uid}.role` y no se vuelve a preguntar; cada modalidad entra directa a su panel. Las invitaciones por enlace siguen igual.
+- **Independiente:** es «su propio entrenador» (`clients/{uid}` con `trainerId` = su uid). Reutiliza el constructor de rutinas,
+  la biblioteca, el modo entrenamiento, el historial y las medidas, sin duplicar código. Menú: Hoy, Rutinas, Ejercicios,
+  Rendimiento y Perfil (objetivos, datos y medidas). Ningún entrenador puede ver sus datos.
+- **RENDIMIENTO**, sección propia en el menú de las tres modalidades: fuerza, potencia, velocidad, agilidad, resistencia y
+  movilidad/estabilidad (28 pruebas). Gráfica de evolución, comparar dos fechas, historial, observaciones y cálculos
+  (1RM estimado, potencia de salto, km/h, VO₂máx, asimetría izquierda/derecha). Catálogo en `src/lib/performance.ts`:
+  añadir una prueba es añadir una entrada. Los saltos y la velocidad con cámara se han movido aquí.
+  El entrenador elige «Yo» o uno de sus clientes. Colección nueva `performanceTests`.
+- **Ficha del cliente** (`clientProfiles/{uid}`): la rellena el propio cliente al entrar por primera vez (los clientes que ya
+  existían también, con lo que había apuntado el entrenador ya rellenado) y la edita desde su perfil. El entrenador la ve en
+  solo lectura; sus notas van aparte en «Observaciones del entrenador». El cliente también puede registrar sus medidas.
+- Reglas: modalidades, ficha, rendimiento y medidas del cliente. 62 pruebas OK (8 nuevas). Prueba completa en ordenador y móvil.

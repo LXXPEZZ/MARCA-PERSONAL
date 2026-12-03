@@ -18,7 +18,7 @@ import {
   type ProgramInput,
   type ProgramStatus,
 } from '../../lib/programs'
-import { useTrainer } from '../auth/AuthProvider'
+import { useCoach } from '../auth/AuthProvider'
 import { useTrainerClients } from '../clients/data'
 import { useProgram, useProgramChanges } from './data'
 import { ProgramBuilder, SelectField, type Mutate } from './ProgramBuilder'
@@ -34,12 +34,14 @@ export function ProgramEditPage() {
   const { programId = 'nueva' } = useParams()
   const isNew = programId === 'nueva'
   const [params] = useSearchParams()
-  const { user } = useTrainer()
+  const { user, base: root, mode } = useCoach()
+  const self = mode === 'independent'
   const navigate = useNavigate()
   const remote = useProgram(isNew ? '' : programId)
   const clients = useTrainerClients(user.uid)
 
-  const [draft, setDraft] = useState<ProgramInput | null>(isNew ? emptyProgram(params.get('cliente') ?? '') : null)
+  // Quien entrena por su cuenta crea las rutinas para sí mismo (salen en «Hoy»).
+  const [draft, setDraft] = useState<ProgramInput | null>(isNew ? emptyProgram(params.get('cliente') ?? (self ? user.uid : '')) : null)
   const [base, setBase] = useState<ProgramInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -78,7 +80,7 @@ export function ProgramEditPage() {
     return (
       <div className="flex flex-col gap-4">
         <Notice tone="error">No se ha encontrado esta rutina. Puede que se haya borrado.</Notice>
-        <Link to="/entrenador/rutinas" className="text-accent">
+        <Link to={`${root}/rutinas`} className="text-accent">
           Volver a rutinas
         </Link>
       </div>
@@ -109,7 +111,7 @@ export function ProgramEditPage() {
       setDraft(clean)
       setBase(clean)
       setSaved(true)
-      if (isNew) navigate(`/entrenador/rutinas/${id}`, { replace: true })
+      if (isNew) navigate(`${root}/rutinas/${id}`, { replace: true })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -119,16 +121,25 @@ export function ProgramEditPage() {
 
   const clientOptions: Record<string, string> = { '': 'Ninguno (plantilla)' }
   for (const c of clients.data.filter((c) => c.status !== 'archived' || c.id === draft.clientId)) clientOptions[c.id] = c.displayName
+  if (self) clientOptions[user.uid] = 'Para mí'
 
   return (
     <div className="flex flex-col gap-6 pb-24">
       <header className="flex flex-col gap-2">
-        <Link to="/entrenador/rutinas" className="inline-flex items-center gap-1 self-start text-sm text-muted hover:text-fg">
+        <Link to={`${root}/rutinas`} className="inline-flex items-center gap-1 self-start text-sm text-muted hover:text-fg">
           <Icon name="back" size={16} /> Rutinas
         </Link>
         <h1 className="text-3xl font-extrabold tracking-tight">{isNew ? 'Nueva rutina' : draft.name || 'Rutina'}</h1>
         <p className="text-muted">
-          {draft.clientId ? (client ? `Para ${client.displayName}` : 'Rutina de cliente') : 'Plantilla: no la ve ningún cliente hasta que la asignes.'}
+          {self
+            ? draft.clientId
+              ? 'Tu rutina: cuando esté activa, sus días salen en «Hoy» para entrenar.'
+              : 'Plantilla: no sale en «Hoy». Puedes hacer una copia para ti cuando quieras.'
+            : draft.clientId
+              ? client
+                ? `Para ${client.displayName}`
+                : 'Rutina de cliente'
+              : 'Plantilla: no la ve ningún cliente hasta que la asignes.'}
         </p>
       </header>
 
@@ -147,7 +158,7 @@ export function ProgramEditPage() {
       <Card className="grid gap-4 sm:grid-cols-2">
         <Field label="Nombre de la rutina" value={draft.name} onChange={(e) => mutate((p) => void (p.name = e.target.value))} placeholder="Fuerza base · Bloque 1" maxLength={80} />
         <Field label="Objetivo" value={draft.goal} onChange={(e) => mutate((p) => void (p.goal = e.target.value))} placeholder="Ganar fuerza en básicos" maxLength={500} />
-        <SelectField id="programa-cliente" label="Cliente" value={draft.clientId} options={clientOptions} onChange={(v) => mutate((p) => void (p.clientId = v))} />
+        <SelectField id="programa-cliente" label={self ? 'Para quién' : 'Cliente'} value={draft.clientId} options={clientOptions} onChange={(v) => mutate((p) => void (p.clientId = v))} />
         <SelectField<ProgramStatus>
           id="programa-estado"
           label="Estado"
@@ -160,11 +171,13 @@ export function ProgramEditPage() {
           type="date"
           value={draft.startDate}
           onChange={(e) => mutate((p) => void (p.startDate = e.target.value))}
-          hint="Con fecha, el cliente ve la semana que le toca."
+          hint={self ? 'Con fecha, verás la semana que te toca.' : 'Con fecha, el cliente ve la semana que le toca.'}
         />
         <TextArea label="Notas generales" value={draft.notes} onChange={(e) => mutate((p) => void (p.notes = e.target.value))} rows={2} maxLength={2000} />
         {draft.clientId && draft.status !== 'active' && (
-          <p className="text-sm text-faint sm:col-span-2">El cliente la verá cuando el estado sea «Activa».</p>
+          <p className="text-sm text-faint sm:col-span-2">
+            {self ? 'Saldrá en «Hoy» cuando el estado sea «Activa».' : 'El cliente la verá cuando el estado sea «Activa».'}
+          </p>
         )}
       </Card>
 
@@ -194,7 +207,7 @@ export function ProgramEditPage() {
 
 /** Duplicar, asignar a otro cliente o borrar (sobre la versión guardada). */
 function ProgramActions({ programId, program, clients }: { programId: string; program: ProgramInput; clients: Record<string, string> }) {
-  const { user } = useTrainer()
+  const { user, base: root } = useCoach()
   const navigate = useNavigate()
   const [target, setTarget] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -228,7 +241,7 @@ function ProgramActions({ programId, program, clients }: { programId: string; pr
           onClick={() =>
             run('assign', async () => {
               const id = await copyProgram(db, user.uid, program, { clientId: target, status: 'draft', name: program.name })
-              navigate(`/entrenador/rutinas/${id}`)
+              navigate(`${root}/rutinas/${id}`)
             })
           }
         >
@@ -242,7 +255,7 @@ function ProgramActions({ programId, program, clients }: { programId: string; pr
           onClick={() =>
             run('dup', async () => {
               const id = await copyProgram(db, user.uid, program, { name: `${program.name} (copia)`.slice(0, 80), status: 'draft' })
-              navigate(`/entrenador/rutinas/${id}`)
+              navigate(`${root}/rutinas/${id}`)
             })
           }
         >
@@ -255,7 +268,7 @@ function ProgramActions({ programId, program, clients }: { programId: string; pr
             onClick={() =>
               run('tpl', async () => {
                 const id = await copyProgram(db, user.uid, program, { clientId: '', status: 'draft', startDate: '', name: `${program.name} (plantilla)`.slice(0, 80) })
-                navigate(`/entrenador/rutinas/${id}`)
+                navigate(`${root}/rutinas/${id}`)
               })
             }
           >
@@ -275,7 +288,7 @@ function ProgramActions({ programId, program, clients }: { programId: string; pr
             onClick={() =>
               run('del', async () => {
                 await deleteProgram(db, user.uid, programId)
-                navigate('/entrenador/rutinas', { replace: true })
+                navigate(`${root}/rutinas`, { replace: true })
               })
             }
           >

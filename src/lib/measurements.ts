@@ -2,7 +2,7 @@ import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc, type Fi
 import type { Skinfolds } from './bodycomp'
 import type { BodyMeasurementDoc } from './types'
 
-export type MeasurementFields = Omit<BodyMeasurementDoc, 'trainerId' | 'clientId' | 'createdAt' | 'updatedAt'>
+export type MeasurementFields = Omit<BodyMeasurementDoc, 'trainerId' | 'clientId' | 'createdBy' | 'createdAt' | 'updatedAt'>
 
 export const EMPTY_SKINFOLDS: Skinfolds = {
   chest: null,
@@ -14,11 +14,13 @@ export const EMPTY_SKINFOLDS: Skinfolds = {
   midaxillary: null,
 }
 
-export function addMeasurement(db: Firestore, trainerId: string, clientId: string, m: MeasurementFields) {
+/** createdBy: se pone cuando la registra el propio cliente (así puede corregirla o borrarla él). */
+export function addMeasurement(db: Firestore, trainerId: string, clientId: string, m: MeasurementFields, createdBy?: string) {
   return addDoc(collection(db, 'bodyMeasurements'), {
     trainerId,
     clientId,
     ...m,
+    ...(createdBy ? { createdBy } : {}),
     notes: m.notes.trim(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

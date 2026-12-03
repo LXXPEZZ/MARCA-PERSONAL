@@ -19,6 +19,9 @@ const paths = {
   clipboard: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 12h6M9 16h4',
   history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  activity: 'M3 12h4l3-8 4 16 3-8h4',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  chart: 'M4 4v16h16M8 16v-5M12 16V8M16 16v-3',
 } as const
 
 export type IconName = keyof typeof paths

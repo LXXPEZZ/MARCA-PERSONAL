@@ -47,10 +47,11 @@ export function JumpSection({
   clientId: string
   trainerId: string
   viewerId: string
-  role: 'trainer' | 'client'
+  /** self: entrena por su cuenta (ve, mide y borra lo suyo). */
+  role: 'trainer' | 'client' | 'self'
   clientName: string
 }) {
-  const list = useJumpTests(clientId, role === 'trainer' ? trainerId : undefined)
+  const list = useJumpTests(clientId, role !== 'client' ? trainerId : undefined)
   const [measuring, setMeasuring] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -63,7 +64,7 @@ export function JumpSection({
           <h2 className="text-lg font-bold">{role === 'trainer' ? 'Saltos' : 'Mis saltos'}</h2>
           <p className="mt-1 text-sm text-muted">
             Altura por tiempo de vuelo medido con la cámara del móvil.
-            {role === 'trainer' ? ` ${clientName} también puede medir sus saltos.` : ' Tu entrenador ve los resultados.'}
+            {role === 'trainer' ? ` ${clientName} también puede medir sus saltos.` : role === 'self' ? ' Solo los ves tú.' : ' Tu entrenador ve los resultados.'}
           </p>
         </div>
         {!measuring && (
@@ -120,7 +121,7 @@ export function JumpSection({
                   {j.notes && ` · ${j.notes}`}
                 </span>
               </span>
-              {role === 'trainer' &&
+              {role !== 'client' &&
                 (removing === j.id ? (
                   <span className="flex gap-1">
                     <Button

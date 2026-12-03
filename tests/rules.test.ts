@@ -33,6 +33,9 @@ import { countRecords, exportClientData, exportTrainerData } from '../src/lib/ex
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { computeDashboard } from '../src/lib/dashboard'
+import { createOwnAccount } from '../src/lib/accounts'
+import { emptyIntake, saveIntake } from '../src/lib/intake'
+import { TESTS, TEST_BY_KEY, addPerformanceTest, change, estimate1RM as e1rm, resultFrom, statsOf, asymmetry } from '../src/lib/performance'
 import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
@@ -915,5 +918,160 @@ describe('panel del entrenador', () => {
     const since = Timestamp.fromMillis(Date.now() - 28 * DAY)
     await assertSucceeds(getDocs(query(collection(db(TRAINER), 'sessions'), where('trainerId', '==', TRAINER), where('startedAt', '>=', since))))
     await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'sessions'), where('trainerId', '==', TRAINER), where('startedAt', '>=', since))))
+  })
+})
+
+describe('modalidades: independiente, entrenador y cliente', () => {
+  const IND = 'ind-marta'
+  const ind = () => db(IND, 'marta@test.com')
+
+  async function seedClient(uid: string, trainerId = TRAINER) {
+    await seed(`users/${uid}`, { role: 'client', displayName: uid, email: `${uid}@test.com`, createdAt: Timestamp.now() })
+    await seed(`clients/${uid}`, { trainerId, displayName: uid, email: `${uid}@test.com`, status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  it('alta como independiente: usuario y ficha propia juntos, y no puede cambiar de modalidad', async () => {
+    await assertSucceeds(createOwnAccount(ind(), { uid: IND, email: 'marta@test.com', displayName: 'Marta', role: 'independent' }))
+    const snap = await getDoc(doc(ind(), 'clients', IND))
+    expect(snap.data()?.trainerId).toBe(IND)
+    await assertFails(updateDoc(doc(ind(), 'users', IND), { role: 'trainer' }))
+    // Edita sus objetivos, pero no su estado.
+    await assertSucceeds(updateDoc(doc(ind(), 'clients', IND), { goals: 'Correr 10 km', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(ind(), 'clients', IND), { status: 'archived', updatedAt: serverTimestamp() }))
+  })
+
+  it('no se puede ser independiente sin ficha propia, ni crearse una ficha con otro entrenador', async () => {
+    const d = db('x1', 'x1@test.com')
+    await assertFails(setDoc(doc(d, 'users', 'x1'), { role: 'independent', displayName: 'X', email: 'x1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
+    const b = writeBatch(d)
+    b.set(doc(d, 'users', 'x1'), { role: 'independent', displayName: 'X', email: 'x1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() })
+    b.set(doc(d, 'clients', 'x1'), { trainerId: TRAINER, displayName: 'X', email: 'x1@test.com', status: 'active', startDate: serverTimestamp(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    await assertFails(b.commit())
+  })
+
+  it('alta como entrenador; nadie puede darse de alta como cliente sin invitación', async () => {
+    await assertSucceeds(createOwnAccount(db('nuevo', 'nuevo@test.com'), { uid: 'nuevo', email: 'nuevo@test.com', displayName: 'Nuevo', role: 'trainer' }))
+    const d = db('y1', 'y1@test.com')
+    await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'client', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'admin', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
+    // Un cliente que ya existe no puede volver a elegir modalidad.
+    await seedClient('laura')
+    await assertFails(createOwnAccount(db('laura', 'laura@test.com'), { uid: 'laura', email: 'laura@test.com', displayName: 'Laura', role: 'trainer' }))
+  })
+
+  it('el independiente usa rutinas, entrenos y medidas propias; ningún entrenador las ve', async () => {
+    await createOwnAccount(ind(), { uid: IND, email: 'marta@test.com', displayName: 'Marta', role: 'independent' })
+    const p: ProgramInput = emptyProgram(IND)
+    p.name = 'Mi rutina'
+    p.status = 'active'
+    p.weeks[0].days[0].blocks.push({ ...emptyBlock(), exercises: [emptyExercise({ name: 'Sentadilla', sets: '3', reps: '5' })] })
+    const programId = await assertSucceeds(saveProgram(ind(), IND, null, p, null))
+    // No puede preparar rutinas para clientes de otro.
+    await seedClient('laura')
+    await assertFails(saveProgram(ind(), IND, null, { ...p, clientId: 'laura' }, null))
+    const session = doc(collection(ind(), 'sessions'))
+    await assertSucceeds(
+      setDoc(session, { trainerId: IND, clientId: IND, status: 'in_progress', exercises: dayToSessionExercises(p.weeks[0].days[0], plannedSetCount, emptySet), notes: '', startedAt: serverTimestamp(), finishedAt: null, updatedAt: serverTimestamp() }),
+    )
+    const m = await assertSucceeds(addMeasurement(ind(), IND, IND, { date: '2026-12-01', weightKg: 60, heightCm: 165, waistCm: null, hipCm: null, chestCm: null, armCm: null, thighCm: null, skinfolds: EMPTY_SKINFOLDS, notes: '' }))
+    await assertSucceeds(getDocs(query(collection(ind(), 'exerciseLibrary'), where('trainerId', '==', IND))))
+    // Ningún entrenador lee nada suyo.
+    await assertFails(getDoc(doc(db(TRAINER), 'programs', programId as unknown as string)))
+    await assertFails(getDoc(doc(db(TRAINER), 'sessions', session.id)))
+    await assertFails(getDoc(doc(db(TRAINER), 'bodyMeasurements', (m as { id: string }).id)))
+    await assertFails(getDoc(doc(db(TRAINER), 'clients', IND)))
+    await assertFails(getDocs(query(collection(db(TRAINER), 'sessions'), where('trainerId', '==', IND))))
+  })
+
+  it('ficha del cliente: la rellena él, la lee su entrenador y nadie más la cambia', async () => {
+    await seedClient('laura')
+    const laura = db('laura', 'laura@test.com')
+    const fields = { ...emptyIntake(null, 'Laura García'), birthDate: '1995-04-02', goals: 'Ganar fuerza', heightCm: 168, weightKg: 61.5, sleepHours: 7.5 }
+    // Sin objetivos no se guarda (es obligatorio).
+    await assertFails(saveIntake(laura, 'laura', TRAINER, { ...fields, goals: '' }, null))
+    // No puede ponerse otro entrenador.
+    await assertFails(saveIntake(laura, 'laura', OTHER_TRAINER, fields, null))
+    await assertSucceeds(saveIntake(laura, 'laura', TRAINER, fields, null))
+    const first = (await getDoc(doc(laura, 'clientProfiles', 'laura'))).data()!.completedAt
+    await assertSucceeds(saveIntake(laura, 'laura', TRAINER, { ...fields, currentInjuries: 'Molestia en el hombro' }, first))
+    await assertFails(saveIntake(laura, 'laura', TRAINER, fields, Timestamp.fromMillis(Date.now() - DAY)))
+    // Su entrenador la lee (y ve el cambio); no puede cambiarla. Otro entrenador no la ve.
+    const seen = await assertSucceeds(getDoc(doc(db(TRAINER), 'clientProfiles', 'laura')))
+    expect((seen as unknown as { data: () => { currentInjuries: string } }).data().currentInjuries).toBe('Molestia en el hombro')
+    await assertFails(updateDoc(doc(db(TRAINER), 'clientProfiles', 'laura'), { goals: 'Otro', updatedAt: serverTimestamp() }))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'clientProfiles', 'laura')))
+    // Un independiente no tiene ficha de cliente.
+    await createOwnAccount(ind(), { uid: IND, email: 'marta@test.com', displayName: 'Marta', role: 'independent' })
+    await assertFails(saveIntake(ind(), IND, IND, fields, null))
+  })
+
+  it('medidas: el cliente registra las suyas y solo cambia las suyas', async () => {
+    await seedClient('laura')
+    const laura = db('laura', 'laura@test.com')
+    const m = { date: '2026-12-01', weightKg: 60, heightCm: 165, waistCm: null, hipCm: null, chestCm: null, armCm: null, thighCm: null, skinfolds: EMPTY_SKINFOLDS, notes: '' }
+    const mine = await assertSucceeds(addMeasurement(laura, TRAINER, 'laura', m, 'laura'))
+    await assertFails(addMeasurement(laura, OTHER_TRAINER, 'laura', m, 'laura'))
+    await assertFails(addMeasurement(laura, TRAINER, 'laura', m))
+    const byTrainer = await addMeasurement(db(TRAINER), TRAINER, 'laura', m)
+    await assertSucceeds(updateMeasurement(laura, (mine as { id: string }).id, { ...m, weightKg: 61 }))
+    await assertFails(updateMeasurement(laura, byTrainer.id, { ...m, weightKg: 61 }))
+    await assertFails(removeMeasurement(laura, byTrainer.id))
+    await assertSucceeds(updateMeasurement(db(TRAINER), (mine as { id: string }).id, { ...m, weightKg: 62 }))
+    await assertSucceeds(removeMeasurement(laura, (mine as { id: string }).id))
+  })
+
+  it('rendimiento: cada persona tiene sus datos y el entrenador solo ve a sus clientes', async () => {
+    await seedClient('laura')
+    await createOwnAccount(ind(), { uid: IND, email: 'marta@test.com', displayName: 'Marta', role: 'independent' })
+    const laura = db('laura', 'laura@test.com')
+    const sprint = TEST_BY_KEY.get('sprint10')!
+    const input = { test: sprint, date: '2026-12-01', value: 1.85, extra: {}, label: '', notes: '' }
+    // El cliente registra las suyas, siempre con su entrenador.
+    const own = await assertSucceeds(addPerformanceTest(laura, { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, input))
+    await assertFails(addPerformanceTest(laura, { athleteId: 'laura', trainerId: OTHER_TRAINER, createdBy: 'laura' }, input))
+    await assertFails(addPerformanceTest(laura, { athleteId: 'laura', trainerId: 'laura', createdBy: 'laura' }, input))
+    await assertFails(addPerformanceTest(laura, { athleteId: IND, trainerId: TRAINER, createdBy: 'laura' }, input))
+    // Su entrenador las ve y registra; otro entrenador no.
+    await assertSucceeds(getDocs(query(collection(db(TRAINER), 'performanceTests'), where('athleteId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    await assertFails(getDocs(query(collection(db(OTHER_TRAINER), 'performanceTests'), where('athleteId', '==', 'laura'), where('trainerId', '==', TRAINER))))
+    const byTrainer = await assertSucceeds(addPerformanceTest(db(TRAINER), { athleteId: 'laura', trainerId: TRAINER, createdBy: TRAINER }, input))
+    await assertFails(addPerformanceTest(db(OTHER_TRAINER), { athleteId: 'laura', trainerId: OTHER_TRAINER, createdBy: OTHER_TRAINER }, input))
+    // El cliente no cambia lo que registró su entrenador; sí lo suyo, pero no de quién es.
+    await assertFails(updateDoc(doc(laura, 'performanceTests', (byTrainer as { id: string }).id), { value: 1.5, updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(laura, 'performanceTests', (own as { id: string }).id), { value: 1.8, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(laura, 'performanceTests', (own as { id: string }).id), { athleteId: IND, updatedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(doc(laura, 'performanceTests', (byTrainer as { id: string }).id)))
+    await assertSucceeds(deleteDoc(doc(db(TRAINER), 'performanceTests', (own as { id: string }).id)))
+    // Independiente: solo él ve lo suyo.
+    const indTest = await assertSucceeds(addPerformanceTest(ind(), { athleteId: IND, trainerId: IND, createdBy: IND }, input))
+    await assertFails(addPerformanceTest(ind(), { athleteId: IND, trainerId: TRAINER, createdBy: IND }, input))
+    await assertFails(getDoc(doc(db(TRAINER), 'performanceTests', (indTest as { id: string }).id)))
+    await assertFails(getDocs(query(collection(db(TRAINER), 'performanceTests'), where('athleteId', '==', IND))))
+    // El entrenador también puede registrar las suyas.
+    await assertSucceeds(addPerformanceTest(db(TRAINER), { athleteId: TRAINER, trainerId: TRAINER, createdBy: TRAINER }, input))
+    // Datos raros se rechazan.
+    await assertFails(addPerformanceTest(laura, { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, { ...input, test: { ...sprint, key: 'mal/clave' } }))
+    await assertFails(addPerformanceTest(laura, { athleteId: 'laura', trainerId: TRAINER, createdBy: 'laura' }, { ...input, date: '01/12/2026' }))
+  })
+
+  it('catálogo de pruebas: cálculos, mejoras y asimetría', () => {
+    expect(new Set(TESTS.map((t) => t.key)).size).toBe(TESTS.length)
+    for (const t of TESTS) expect(t.key).toMatch(/^[A-Za-z0-9]{2,30}$/)
+    expect(new Set(TESTS.map((t) => t.category))).toEqual(new Set(['strength', 'power', 'speed', 'agility', 'endurance', 'mobility']))
+    const rmEst = TEST_BY_KEY.get('rmEst')!
+    expect(resultFrom(rmEst, { value: null, extra: { load: 100, reps: 5 } })).toBeCloseTo(e1rm(100, 5), 5)
+    expect(resultFrom(rmEst, { value: null, extra: { load: 100, reps: 5 } })).toBeCloseTo(112.5, 1)
+    const sprint = TEST_BY_KEY.get('sprint10')!
+    expect(change(sprint, 1.9, 1.8).better).toBe(true)
+    const grip = TEST_BY_KEY.get('grip')!
+    expect(resultFrom(grip, { value: null, extra: { left: 40, right: 50 } })).toBe(45)
+    expect(asymmetry(grip, { left: 40, right: 50 })).toBeCloseTo(20, 5)
+    const cooper = TEST_BY_KEY.get('cooper')!
+    expect(cooper.derived!(2800, {}, cooper)[0].value).toBeCloseTo(51.3, 1)
+    const mk = (id: string, date: string, value: number) => ({ id, date, value }) as never
+    const s = statsOf(sprint, [mk('a', '2026-11-01', 1.95), mk('b', '2026-12-01', 1.85), mk('c', '2026-11-15', 1.8)])!
+    expect(s.last.id).toBe('b')
+    expect(s.best.id).toBe('c')
+    expect(s.previous!.id).toBe('c')
   })
 })

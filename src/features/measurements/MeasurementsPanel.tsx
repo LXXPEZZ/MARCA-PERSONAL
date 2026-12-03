@@ -14,9 +14,23 @@ import { MeasurementForm } from './MeasurementForm'
 
 const iconButton = 'rounded-lg p-2 text-muted hover:bg-raised hover:text-fg'
 
-/** En la ficha del cliente: el entrenador registra y consulta sus mediciones corporales. */
-export function MeasurementsPanel({ client, trainerId }: { client: WithId<ClientDoc>; trainerId: string }) {
-  const list = useMeasurements(client.id, trainerId)
+/**
+ * Mediciones corporales de una persona.
+ * - coach: su entrenador en la ficha (o la persona independiente para sí misma): registra, corrige y borra todas.
+ * - client: el propio cliente en su perfil: registra las suyas y solo puede cambiar las que registró él.
+ */
+export function MeasurementsPanel({
+  client,
+  trainerId,
+  as = 'coach',
+  viewerId,
+}: {
+  client: WithId<ClientDoc>
+  trainerId: string
+  as?: 'coach' | 'client' | 'self'
+  viewerId?: string
+}) {
+  const list = useMeasurements(client.id, as === 'client' ? undefined : trainerId)
   const [mode, setMode] = useState<'new' | string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +44,8 @@ export function MeasurementsPanel({ client, trainerId }: { client: WithId<Client
         <div>
           <h2 className="text-lg font-bold">Mediciones corporales</h2>
           <p className="mt-1 text-sm text-muted">
-            Peso, perímetros y pliegues. El % de grasa se calcula con Jackson-Pollock y Siri. {firstName} las ve en su perfil.
+            Peso, perímetros y pliegues. El % de grasa se calcula con Jackson-Pollock y Siri.
+            {as === 'coach' ? ` ${firstName} las ve en su perfil.` : as === 'client' ? ' Tu entrenador también las ve.' : ' Solo las ves tú.'}
           </p>
         </div>
         {!mode && (
@@ -42,7 +57,9 @@ export function MeasurementsPanel({ client, trainerId }: { client: WithId<Client
       </div>
 
       {(!sex || !client.birthDate) && (
-        <Notice tone="info">Para calcular el % de grasa, rellena el sexo y la fecha de nacimiento en la ficha.</Notice>
+        <Notice tone="info">
+          Para calcular el % de grasa hacen falta el sexo y la fecha de nacimiento{as === 'coach' ? ' en la ficha' : ' en tu perfil'}.
+        </Notice>
       )}
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -57,7 +74,7 @@ export function MeasurementsPanel({ client, trainerId }: { client: WithId<Client
             onCancel={() => setMode(null)}
             onSubmit={async (m) => {
               if (editing) await updateMeasurement(db, editing.id, m)
-              else await addMeasurement(db, trainerId, client.id, m)
+              else await addMeasurement(db, trainerId, client.id, m, as === 'client' ? viewerId : undefined)
               setMode(null)
             }}
           />
@@ -100,6 +117,7 @@ export function MeasurementsPanel({ client, trainerId }: { client: WithId<Client
                 sex={sex}
                 birthDate={client.birthDate ?? ''}
                 actions={
+                  (as !== 'client' || m.createdBy === viewerId) && (
                   <div className="flex shrink-0">
                     <button className={iconButton} onClick={() => setMode(m.id)} aria-label="Editar medición">
                       <Icon name="edit" size={18} />
@@ -108,6 +126,7 @@ export function MeasurementsPanel({ client, trainerId }: { client: WithId<Client
                       <Icon name="trash" size={18} />
                     </button>
                   </div>
+                  )
                 }
               />
             ),

@@ -29,7 +29,7 @@ import {
   type Region,
 } from '../../lib/library'
 import type { ClientExerciseDoc, WithId } from '../../lib/types'
-import { useTrainer } from '../auth/AuthProvider'
+import { useCoach } from '../auth/AuthProvider'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useLibrary } from './data'
 import { LibraryEditor } from './LibraryEditor'
@@ -37,7 +37,7 @@ import { LibraryEditor } from './LibraryEditor'
 const selectClass = 'h-11 w-full rounded-xl border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none'
 
 export function LibraryPage() {
-  const { user } = useTrainer()
+  const { user, mode } = useCoach()
   const library = useLibrary(user.uid)
   const [filter, setFilter] = useState<LibraryFilter>({ search: '', region: '', muscle: '', goal: '' })
   const [creating, setCreating] = useState(false)
@@ -61,7 +61,11 @@ export function LibraryPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Ejercicios</h1>
-          <p className="mt-1 text-muted">Tu biblioteca. Desde la ficha de cada cliente eliges de aquí para no escribirlos otra vez.</p>
+          <p className="mt-1 text-muted">
+            {mode === 'independent'
+              ? 'Tu biblioteca. Al crear tus rutinas eliges de aquí para no escribirlos otra vez.'
+              : 'Tu biblioteca. Desde la ficha de cada cliente eliges de aquí para no escribirlos otra vez.'}
+          </p>
         </div>
         {!creating && (
           <Button onClick={() => { setCreating(true); setEditing(null) }}>
@@ -88,7 +92,7 @@ export function LibraryPage() {
         </Card>
       )}
 
-      {!library.loading && <ImportExisting trainerId={user.uid} library={library.data} />}
+      {mode === 'trainer' && !library.loading && <ImportExisting trainerId={user.uid} library={library.data} />}
 
       <div className="flex flex-col gap-3">
         <label className="relative">

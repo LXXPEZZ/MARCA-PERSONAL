@@ -13,6 +13,7 @@ import type { InviteDoc } from '../../lib/types'
 import { AuthShell } from './AuthShell'
 import { logout, useAuth } from './AuthProvider'
 import { GoogleButton, OrDivider } from './GoogleButton'
+import { SignUpPage } from './SignUpPage'
 
 const problemText: Record<InviteProblem, string> = {
   missing: 'Este código de invitación no existe. Comprueba que lo has escrito bien o pide uno nuevo a tu entrenador.',
@@ -47,8 +48,8 @@ export function RegisterPage() {
     }
   }, [code])
 
-  if (state.status === 'trainer' || state.status === 'client') return <Navigate to="/" replace />
-  if (!code) return <EnterInviteCode />
+  if (state.status === 'trainer' || state.status === 'client' || state.status === 'independent') return <Navigate to="/" replace />
+  if (!code) return state.status === 'noProfile' ? <Navigate to="/" replace /> : <SignUpPage />
   if (invite === undefined || state.status === 'loading') return <FullScreenLoader />
 
   const problem = inviteProblem(invite)
@@ -154,7 +155,15 @@ export function RegisterPage() {
 }
 
 /** Consentimiento explícito (RGPD art. 9): se tratan datos de salud y de entrenamiento. */
-function ConsentCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+export function ConsentCheckbox({
+  checked,
+  onChange,
+  purpose = 'para que mi entrenador trate mis datos de entrenamiento, medidas y salud para prepararme y seguir mi progreso',
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  purpose?: string
+}) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4 text-sm text-muted">
       <input
@@ -168,15 +177,14 @@ function ConsentCheckbox({ checked, onChange }: { checked: boolean; onChange: (v
         <Link to="/privacidad" target="_blank" className="font-medium text-fg underline underline-offset-4">
           política de privacidad
         </Link>{' '}
-        y doy mi consentimiento para que mi entrenador trate mis datos de entrenamiento, medidas y salud para prepararme y
-        seguir mi progreso.
+        y doy mi consentimiento {purpose}.
       </span>
     </label>
   )
 }
 
 /** «Crear cuenta» o perfil sin vincular: se pide el código o el enlace que envió el entrenador. */
-export function EnterInviteCode({ signedIn = false }: { signedIn?: boolean }) {
+export function EnterInviteCode({ signedIn = false, onBack }: { signedIn?: boolean; onBack?: () => void }) {
   const navigate = useNavigate()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -194,12 +202,8 @@ export function EnterInviteCode({ signedIn = false }: { signedIn?: boolean }) {
   return (
     <AuthShell
       back={!signedIn}
-      title={signedIn ? 'Vincula tu cuenta' : 'Crear cuenta'}
-      subtitle={
-        signedIn
-          ? 'Tu cuenta todavía no está unida a ningún entrenador. Escribe el código de vinculación que te ha enviado.'
-          : 'ALM Performance funciona por invitación. Escribe el código de vinculación que te ha enviado tu entrenador o pega su enlace.'
-      }
+      title={signedIn ? 'Vincúlate con tu entrenador' : 'Código de tu entrenador'}
+      subtitle="Escribe el código de vinculación que te ha enviado tu entrenador o pega su enlace."
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field
@@ -218,6 +222,11 @@ export function EnterInviteCode({ signedIn = false }: { signedIn?: boolean }) {
         <Button type="submit" size="lg" block disabled={!value.trim()}>
           Continuar
         </Button>
+        {onBack && (
+          <button type="button" onClick={onBack} className="self-center py-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline">
+            Elegir otra modalidad
+          </button>
+        )}
         {signedIn ? (
           <button type="button" onClick={() => logout()} className="self-center py-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline">
             Cerrar sesión

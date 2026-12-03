@@ -7,7 +7,7 @@ import { countRecords, downloadJson, exportClientData, exportTrainerData } from 
 import { db } from '../../lib/firebase'
 
 /** Botón para descargar una copia de seguridad (entrenador) o los datos propios (cliente). */
-export function ExportCard({ scope, uid }: { scope: 'trainer' | 'client'; uid: string }) {
+export function ExportCard({ scope, uid }: { scope: 'trainer' | 'client' | 'independent'; uid: string }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
 
@@ -15,7 +15,7 @@ export function ExportCard({ scope, uid }: { scope: 'trainer' | 'client'; uid: s
     setBusy(true)
     setMessage(null)
     try {
-      const file = scope === 'trainer' ? await exportTrainerData(db, uid) : await exportClientData(db, uid)
+      const file = scope === 'client' ? await exportClientData(db, uid) : await exportTrainerData(db, uid, scope === 'independent')
       const date = file.exportedAt.slice(0, 10)
       downloadJson(file, scope === 'trainer' ? `alm-performance-copia-${date}.json` : `alm-performance-mis-datos-${date}.json`)
       setMessage({ tone: 'success', text: `Descargado: ${countRecords(file)} registros. Guárdalo en un sitio seguro.` })

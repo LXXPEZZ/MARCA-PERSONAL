@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { Card, Eyebrow } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -11,7 +11,7 @@ import { db } from '../../lib/firebase'
 import { dayToSessionExercises, type ProgramDay, type ProgramDoc } from '../../lib/programs'
 import { emptySet, plannedSetCount, sessionSummary, startSession } from '../../lib/sessions'
 import type { WithId } from '../../lib/types'
-import { useClient } from '../auth/AuthProvider'
+import { useAthlete } from '../auth/AuthProvider'
 import { useClientExercises } from '../exercises/data'
 import { ClientProgramView } from '../programs/ClientProgramView'
 import { useMyPrograms } from '../programs/data'
@@ -20,7 +20,8 @@ import { useSessions } from '../workout/data'
 import { SessionCard } from '../workout/SessionCard'
 
 export function ClientHome() {
-  const { user, profile, client } = useClient()
+  const { user, profile, client, base, mode, trainerId } = useAthlete()
+  const self = mode === 'independent'
   const navigate = useNavigate()
   const location = useLocation()
   const justFinished = (location.state as { finished?: boolean } | null)?.finished
@@ -35,10 +36,10 @@ export function ClientHome() {
   function onStart() {
     if (!client) return
     setError(null)
-    const id = startSession(db, { clientId: user.uid, trainerId: client.trainerId, exercises: exercises.data }, (err) =>
+    const id = startSession(db, { clientId: user.uid, trainerId, exercises: exercises.data }, (err) =>
       setError(errorMessage(err)),
     )
-    navigate(`/cliente/entrenar/${id}`)
+    navigate(`${base}/entrenar/${id}`)
   }
 
   function onStartDay(program: WithId<ProgramDoc>, weekIndex: number, day: ProgramDay) {
@@ -48,13 +49,13 @@ export function ClientHome() {
       db,
       {
         clientId: user.uid,
-        trainerId: client.trainerId,
+        trainerId,
         exercises: dayToSessionExercises(day, plannedSetCount, emptySet),
         title: [program.name, program.weeks.length > 1 ? program.weeks[weekIndex].name : '', day.name].filter(Boolean).join(' · '),
       },
       (err) => setError(errorMessage(err)),
     )
-    navigate(`/cliente/entrenar/${id}`)
+    navigate(`${base}/entrenar/${id}`)
   }
 
   const hasProgram = programs.data.length > 0
@@ -68,7 +69,7 @@ export function ClientHome() {
         </h1>
       </header>
 
-      {justFinished && <Notice tone="success">¡Entrenamiento guardado! Tu entrenador ya puede verlo.</Notice>}
+      {justFinished && <Notice tone="success">{self ? '¡Entrenamiento guardado en tu historial!' : '¡Entrenamiento guardado! Tu entrenador ya puede verlo.'}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
 
       {current && (
@@ -78,7 +79,7 @@ export function ClientHome() {
             {current.title && `${current.title} · `}
             {sessionSummary(current).doneSets} de {sessionSummary(current).totalSets} series hechas.
           </p>
-          <Button size="lg" block onClick={() => navigate(`/cliente/entrenar/${current.id}`)}>
+          <Button size="lg" block onClick={() => navigate(`${base}/entrenar/${current.id}`)}>
             Continuar entrenamiento
           </Button>
         </Card>
@@ -106,9 +107,22 @@ export function ClientHome() {
             <Notice tone="error">No se han podido cargar tus ejercicios. Revisa tu conexión.</Notice>
           ) : exercises.data.length === 0 ? (
             <Card>
-              <EmptyState title="Aún no tienes ejercicios">
-                Cuando tu entrenador te prepare la rutina, aparecerá aquí con sus vídeos explicativos.
-              </EmptyState>
+              {self ? (
+                <EmptyState
+                  title="Aún no tienes rutina"
+                  action={
+                    <Link to={`${base}/rutinas/nueva`}>
+                      <Button>Crear mi rutina</Button>
+                    </Link>
+                  }
+                >
+                  Crea tu rutina con sus semanas y días. Cuando esté activa, aquí tendrás el día que toca para empezar a entrenar.
+                </EmptyState>
+              ) : (
+                <EmptyState title="Aún no tienes ejercicios">
+                  Cuando tu entrenador te prepare la rutina, aparecerá aquí con sus vídeos explicativos.
+                </EmptyState>
+              )}
             </Card>
           ) : (
             <>

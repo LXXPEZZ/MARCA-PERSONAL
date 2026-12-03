@@ -31,7 +31,7 @@ export function WelcomePage() {
           </Link>
           <GoogleButton />
           <p className="mt-3 text-center text-sm text-muted">
-            ¿Te ha invitado tu entrenador?{' '}
+            ¿Aún no tienes cuenta?{' '}
             <Link to="/registro" className="font-medium text-fg underline-offset-4 hover:underline">
               Crear cuenta
             </Link>
