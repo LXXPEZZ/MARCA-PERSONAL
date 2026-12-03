@@ -200,3 +200,15 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - En el menú del entrenador y del independiente, «Ejercicios» se abre desde Rutinas para que quepa «Progreso» en el móvil.
 - Sin librerías nuevas: las gráficas (líneas, barras, radar y mapa de actividad) son SVG propios.
 - 71 pruebas OK (9 nuevas). Prueba completa en el navegador (independiente, entrenador «Yo» y cliente, sin datos, móvil).
+
+## Google Sheets · Fase 3: conectar y crear o elegir la hoja
+
+Arquitectura aprobada por Aaron (03/12, opción A): la app sincroniza desde el navegador; sin servidor, sin llaves guardadas.
+- Permiso único `drive.file` con Google Identity Services; token solo en memoria (1 h). `src/lib/googleSheets.ts`.
+- Plantilla de 4 pestañas (RUTINAS, EJERCICIOS, HISTORIAL, CONFIGURACIÓN) con formato, filtros y avisos en las
+  columnas que escribe ALM; para clientes, RUTINAS es de solo consulta. Columnas en `src/lib/sheetsTemplate.ts`
+  (añadidas Semana, Bloque, ID de biblioteca, RIR y RPE separados, Versión, Origen y Huella oculta).
+- Elegir hoja existente con el selector de Google; se rechaza si no tiene la plantilla o es de otra cuenta.
+- Colección nueva `sheetLinks/{uid}` (solo su dueño; sin tokens). Panel compacto en Rutinas y, para clientes, en Hoy.
+- Puesta en marcha en Google Cloud: `docs/GOOGLE-SHEETS.md`. Sin `VITE_GOOGLE_CLIENT_ID` el panel no aparece.
+- 76 pruebas OK (5 nuevas). Siguen: fase 4 (hoja → app) y 5 (app → hoja).

@@ -785,5 +785,42 @@ service cloud.firestore {
 
       allow delete: if signedIn() && managesGoalOf(resource.data.athleteId, resource.data.trainerId);
     }
+
+    // ---------- Google Sheets ----------
+    // sheetLinks/{uid}: la hoja de Google vinculada a cada persona y el estado de la sincronización.
+    // Solo su dueño la lee y la escribe. Nunca guarda tokens ni credenciales: solo el ID de la hoja.
+
+    function validSheetLink(data) {
+      return data.keys().hasOnly(['spreadsheetId', 'name', 'syncId', 'templateVersion', 'status', 'lastError', 'lastSyncAt', 'connectedAt', 'updatedAt'])
+        && data.keys().hasAll(['spreadsheetId', 'name', 'syncId', 'templateVersion', 'status', 'lastError', 'lastSyncAt', 'connectedAt', 'updatedAt'])
+        && data.spreadsheetId is string && data.spreadsheetId.matches('^[A-Za-z0-9_-]{20,100}$')
+        && isStr(data.name, 1, 200)
+        && data.syncId is string && data.syncId.matches('^[a-f0-9]{24}$')
+        && data.templateVersion is int && data.templateVersion >= 1 && data.templateVersion <= 100
+        && data.status in ['connected', 'error']
+        && isStr(data.lastError, 0, 500)
+        && (data.lastSyncAt == null || data.lastSyncAt is timestamp)
+        && data.connectedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /sheetLinks/{userId} {
+      allow get: if signedIn() && userId == uid();
+      allow list: if false;
+
+      // Cualquier modalidad puede vincular su propia hoja (hace falta tener perfil).
+      allow create: if signedIn() && userId == uid()
+        && exists(docPath('users', uid()))
+        && validSheetLink(request.resource.data)
+        && request.resource.data.connectedAt == request.time;
+
+      // Cambiar de hoja reinicia connectedAt; si es la misma, connectedAt no cambia.
+      allow update: if signedIn() && userId == uid()
+        && validSheetLink(request.resource.data)
+        && (request.resource.data.connectedAt == resource.data.connectedAt
+          || request.resource.data.connectedAt == request.time);
+
+      allow delete: if signedIn() && userId == uid();
+    }
   }
 }

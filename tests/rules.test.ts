@@ -40,6 +40,8 @@ import { emptyIntake, saveIntake } from '../src/lib/intake'
 import { TESTS, TEST_BY_KEY, addPerformanceTest, change, estimate1RM as e1rm, resultFrom, statsOf, asymmetry } from '../src/lib/performance'
 import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
+import { removeSheetLink, saveSheetLink, setSheetLinkError } from '../src/lib/sheetLink'
+import { ROUTINE_COLUMNS, TABS, checkCompatible, columnLetter, configRows, newSyncId, parseConfig, templateCreateBody, templateFormatRequests } from '../src/lib/sheetsTemplate'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 
 let env: RulesTestEnvironment
@@ -1278,5 +1280,80 @@ describe('exportar: independiente', () => {
     const file = await exportTrainerData(d, IND, true)
     expect(file.collections.clients).toHaveLength(1)
     expect(file.collections.goals).toHaveLength(1)
+  })
+})
+
+describe('google sheets: plantilla y vínculo', () => {
+  const SHEET = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ab'
+  const link = () => ({ spreadsheetId: SHEET, name: 'ALM · Rutinas', syncId: newSyncId(), templateVersion: 1 })
+
+  it('la plantilla tiene las cuatro pestañas con sus columnas y protege las que escribe ALM', () => {
+    const body = templateCreateBody('ALM Performance · Rutinas de Aaron')
+    expect(body.sheets.map((s) => s.properties.title)).toEqual(['RUTINAS', 'EJERCICIOS', 'HISTORIAL', 'CONFIGURACIÓN'])
+    const header = body.sheets[0].data[0].rowData[0].values.map((v) => v.userEnteredValue.stringValue)
+    expect(header).toEqual(ROUTINE_COLUMNS.map((c) => c.header))
+    for (const h of ['ID de rutina', 'Rutina', 'Cliente', 'Semana', 'Día', 'Orden', 'ID del ejercicio', 'Ejercicio', 'Series', 'Repeticiones', 'Carga', 'Descanso', 'Tempo', 'RIR', 'RPE', 'Observaciones', 'Fecha de modificación'])
+      expect(header).toContain(h)
+    const coach = JSON.stringify(templateFormatRequests('trainer'))
+    const client = JSON.stringify(templateFormatRequests('client'))
+    expect(coach).toContain('«ID de rutina» la rellena ALM')
+    expect(coach).not.toContain('Solo consulta')
+    expect(client).toContain('Solo consulta')
+  })
+
+  it('CONFIGURACIÓN no guarda credenciales y se puede leer de vuelta', () => {
+    const rows = configRows({ uid: 'u1', role: 'independent', spreadsheetId: SHEET, syncId: 'abc', lastSync: '', templateVersion: 1, status: 'Conectada' })
+    const text = JSON.stringify(rows).toLowerCase()
+    expect(text).not.toMatch(/ya29\.|access_token|refresh|password/)
+    expect(parseConfig(rows)).toMatchObject({ uid: 'u1', spreadsheetId: SHEET, syncId: 'abc', lastSync: 'Pendiente', templateVersion: '1', status: 'Conectada' })
+    expect(newSyncId()).toMatch(/^[a-f0-9]{24}$/)
+    expect(columnLetter(0)).toBe('A')
+    expect(columnLetter(26)).toBe('AA')
+  })
+
+  it('solo acepta hojas con la plantilla y que no sean de otra cuenta', () => {
+    const tabTitles = Object.values(TABS)
+    const routineHeader = ROUTINE_COLUMNS.map((c) => c.header.toUpperCase())
+    expect(checkCompatible({ tabTitles, routineHeader, config: [], uid: 'u1' }).ok).toBe(true)
+    expect(checkCompatible({ tabTitles, routineHeader, config: [['Identificador de usuario de ALM Performance', 'u1']], uid: 'u1' }).ok).toBe(true)
+    const other = checkCompatible({ tabTitles, routineHeader, config: [['Identificador de usuario de ALM Performance', 'u2']], uid: 'u1' })
+    expect(other.ok).toBe(false)
+    expect(checkCompatible({ tabTitles: ['Hoja 1'], routineHeader, config: [], uid: 'u1' }).ok).toBe(false)
+    const swapped = [...routineHeader]
+    ;[swapped[1], swapped[2]] = [swapped[2], swapped[1]]
+    const bad = checkCompatible({ tabTitles, routineHeader: swapped, config: [], uid: 'u1' })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.reason).toContain('columna B')
+  })
+
+  it('cada modalidad guarda su propio vínculo y nadie ve el de otro', async () => {
+    await seed('users/laura', { role: 'client', displayName: 'Laura', email: 'laura@test.com', createdAt: Timestamp.now() })
+    await seed('users/marta', { role: 'independent', displayName: 'Marta', email: 'marta@test.com', createdAt: Timestamp.now() })
+    for (const uid of [TRAINER, 'laura', 'marta']) {
+      await assertSucceeds(saveSheetLink(db(uid), uid, link()))
+      await assertSucceeds(getDoc(doc(db(uid), 'sheetLinks', uid)))
+    }
+    // Ni el entrenador ve el de su cliente, ni al revés.
+    await assertFails(getDoc(doc(db(TRAINER), 'sheetLinks', 'laura')))
+    await assertFails(getDoc(doc(db('laura'), 'sheetLinks', TRAINER)))
+    await assertFails(saveSheetLink(db(TRAINER), 'laura', link()))
+    await assertFails(getDocs(collection(db(TRAINER), 'sheetLinks')))
+    // Sin perfil no se puede vincular.
+    await assertFails(saveSheetLink(db('sin-perfil'), 'sin-perfil', link()))
+  })
+
+  it('valida los datos, no admite campos extra (tokens) y permite errores, cambio de hoja y desconexión', async () => {
+    await assertSucceeds(saveSheetLink(db(TRAINER), TRAINER, link()))
+    const ref = doc(db(TRAINER), 'sheetLinks', TRAINER)
+    await assertFails(updateDoc(ref, { accessToken: 'ya29.secreto', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { spreadsheetId: 'no válido!', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { status: 'hackeado', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { connectedAt: Timestamp.fromMillis(0), updatedAt: serverTimestamp() }))
+    await assertSucceeds(setSheetLinkError(db(TRAINER), TRAINER, 'No se encuentra la hoja.'))
+    expect((await getDoc(ref)).data()?.status).toBe('error')
+    await assertSucceeds(setSheetLinkError(db(TRAINER), TRAINER, ''))
+    await assertSucceeds(saveSheetLink(db(TRAINER), TRAINER, { ...link(), spreadsheetId: SHEET.replace('a', 'b') }))
+    await assertFails(removeSheetLink(db(OTHER_TRAINER), TRAINER))
+    await assertSucceeds(removeSheetLink(db(TRAINER), TRAINER))
   })
 })
