@@ -233,14 +233,27 @@ service cloud.firestore {
       return get(docPath('clients', uid())).data;
     }
 
+    // Sensaciones del día: cada una vacía o un número entero del 1 al 5.
+    function scale5(value) {
+      return value == null || (value is int && value >= 1 && value <= 5);
+    }
+
+    function validWellness(w) {
+      return w is map
+        && w.keys().hasOnly(['energy', 'sleep', 'soreness', 'stress'])
+        && w.keys().hasAll(['energy', 'sleep', 'soreness', 'stress'])
+        && scale5(w.energy) && scale5(w.sleep) && scale5(w.soreness) && scale5(w.stress);
+    }
+
     function validSessionBody(data) {
-      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt', 'title'])
+      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt', 'title', 'wellness'])
         && data.keys().hasAll(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt'])
         && data.exercises is list
         && data.exercises.size() >= 1
         && data.exercises.size() <= 40
         && isStr(data.notes, 0, 2000)
         && (!('title' in data) || isStr(data.title, 0, 120))
+        && (!('wellness' in data) || validWellness(data.wellness))
         && data.updatedAt == request.time;
     }
 
@@ -267,7 +280,7 @@ service cloud.firestore {
         && resource.data.status == 'in_progress'
         && myClientDoc().status == 'active'
         && validSessionBody(request.resource.data)
-        && changed().hasOnly(['status', 'exercises', 'notes', 'finishedAt', 'updatedAt'])
+        && changed().hasOnly(['status', 'exercises', 'notes', 'finishedAt', 'updatedAt', 'wellness'])
         && ((request.resource.data.status == 'in_progress' && request.resource.data.finishedAt == null)
           || (request.resource.data.status == 'completed' && request.resource.data.finishedAt == request.time));
 
