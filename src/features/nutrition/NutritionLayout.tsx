@@ -12,7 +12,7 @@ export function NutritionLayout() {
   const tabs = useRef<HTMLElement>(null)
   // En móvil, la pestaña activa puede quedar fuera de la pantalla: se desplaza hasta ella.
   useEffect(() => {
-    tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [pathname])
 
   return (

@@ -41,6 +41,7 @@ import { TESTS, TEST_BY_KEY, addPerformanceTest, change, estimate1RM as e1rm, re
 import { buildSessionExercises, emptySet, parseRestSeconds, plannedSetCount } from '../src/lib/sessions'
 import { cloneWeek, currentWeekIndex, dayToSessionExercises, deleteProgram, describeChanges, emptyBlock, emptyExercise, emptyProgram, prescription, saveProgram, type ProgramInput } from '../src/lib/programs'
 import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
+import { ageFrom, formFromDocs, giveHealthConsent, saveQuestionnaireStep, validateStep, type NutritionOwner, type QuestionnaireForm } from '../src/lib/nutrition/profile'
 
 let env: RulesTestEnvironment
 
@@ -1278,5 +1279,112 @@ describe('exportar: independiente', () => {
     const file = await exportTrainerData(d, IND, true)
     expect(file.collections.clients).toHaveLength(1)
     expect(file.collections.goals).toHaveLength(1)
+  })
+})
+
+describe('ALM Nutrition: consentimiento y cuestionario', () => {
+  const NOBODY = { weightKg: null, heightCm: null }
+
+  async function seedClient(uid: string, trainerId = TRAINER, status = 'active') {
+    await seed(`users/${uid}`, { role: 'client', displayName: uid, email: `${uid}@test.com`, createdAt: Timestamp.now() })
+    await seed(`clients/${uid}`, { trainerId, displayName: uid, email: `${uid}@test.com`, status, startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  async function seedIntake(uid: string, trainerId = TRAINER) {
+    await seed(`clientProfiles/${uid}`, { ...emptyIntake(null, uid), birthDate: '1998-04-02', sex: 'male', goals: 'Rendimiento', sport: 'Fútbol', trainerId, completedAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  function form(owner: NutritionOwner, patch: Partial<QuestionnaireForm> = {}): QuestionnaireForm {
+    return { ...formFromDocs(owner, null, null, null, NOBODY), birthDate: '1998-04-02', heightCm: '180', weightKg: '76,5', goals: ['performance'], ...patch }
+  }
+
+  it('sin consentimiento no se guarda nada; con él, solo la propia persona lee y escribe', async () => {
+    const owner: NutritionOwner = { uid: TRAINER, role: 'trainer', coachId: TRAINER, intake: null, client: null }
+    const me = db(TRAINER, 'aaron@test.com')
+    await assertFails(saveQuestionnaireStep(me, owner, 1, form(owner), null, NOBODY, false))
+    // No se puede dar el consentimiento por otra persona ni con una fecha inventada.
+    await assertFails(giveHealthConsent(db(OTHER_TRAINER), TRAINER, null))
+    await assertFails(setDoc(doc(me, 'nutritionConsents', TRAINER), { healthDataAt: Timestamp.fromMillis(Date.now() - DAY), healthDataVersion: 'v', aiAt: null, aiVersion: '', updatedAt: serverTimestamp() }))
+    await assertSucceeds(giveHealthConsent(me, TRAINER, null))
+    await assertSucceeds(saveQuestionnaireStep(me, owner, 1, form(owner), null, NOBODY, false))
+    await assertSucceeds(getDoc(doc(me, 'nutritionProfiles', TRAINER)))
+    // Nadie más lo lee: ni otro entrenador.
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionProfiles', TRAINER)))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionConsents', TRAINER)))
+  })
+
+  it('el entrenador guarda sus datos de base en el cuestionario y su peso como medición propia', async () => {
+    const owner: NutritionOwner = { uid: TRAINER, role: 'trainer', coachId: TRAINER, intake: null, client: null }
+    const me = db(TRAINER, 'aaron@test.com')
+    await giveHealthConsent(me, TRAINER, null)
+    await assertSucceeds(saveQuestionnaireStep(me, owner, 0, form(owner), null, NOBODY, false))
+    const profile = (await getDoc(doc(me, 'nutritionProfiles', TRAINER))).data()!
+    expect(profile.base.birthDate).toBe('1998-04-02')
+    const ms = await getDocs(query(collection(me, 'bodyMeasurements'), where('clientId', '==', TRAINER)))
+    expect(ms.docs.map((d) => [d.data().weightKg, d.data().heightCm])).toEqual([[76.5, 180]])
+    // Si el peso no cambia, no se crea otra medición.
+    await assertSucceeds(saveQuestionnaireStep(me, owner, 0, form(owner), profile as never, { weightKg: 76.5, heightCm: 180 }, false))
+    expect((await getDocs(query(collection(me, 'bodyMeasurements'), where('clientId', '==', TRAINER)))).size).toBe(1)
+  })
+
+  it('el cliente: sus datos de base van a su ficha; su entrenador no ve su nutrición', async () => {
+    await seedClient('nico')
+    await seedIntake('nico')
+    const nico = db('nico', 'nico@test.com')
+    const intake = (await getDoc(doc(nico, 'clientProfiles', 'nico'))).data() as never
+    const owner: NutritionOwner = { uid: 'nico', role: 'client', coachId: TRAINER, intake, client: null }
+    await giveHealthConsent(nico, 'nico', null)
+    await assertSucceeds(saveQuestionnaireStep(nico, owner, 2, form(owner, { sport: 'Baloncesto', level: 'advanced' }), null, NOBODY, false))
+    expect((await getDoc(doc(nico, 'clientProfiles', 'nico'))).data()!.sport).toBe('Baloncesto')
+    expect((await getDoc(doc(nico, 'nutritionProfiles', 'nico'))).data()!.base).toEqual({})
+    await assertSucceeds(saveQuestionnaireStep(nico, owner, 3, form(owner, { allergies: [{ code: 'peanut', label: '', severity: 'severe' }] }), null, NOBODY, false))
+    // Su entrenador no ve su cuestionario, sus alergias ni su semana sin permiso expreso.
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionHealth', 'nico')))
+    await assertFails(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
+    // Ni puede escribirlos.
+    await assertFails(setDoc(doc(db(TRAINER), 'nutritionHealth', 'nico'), { allergies: [], intolerances: [], restrictions: [], restrictionNotes: '', excluded: [], usesSupplements: null, supplements: [], clinical: null, updatedAt: serverTimestamp() }))
+  })
+
+  it('el independiente guarda fecha, sexo y nivel en su ficha y el resto en nutrición', async () => {
+    const IND = 'ind-lucia'
+    const lucia = db(IND, 'lucia@test.com')
+    await createOwnAccount(lucia, { uid: IND, email: 'lucia@test.com', displayName: 'Lucía', role: 'independent' })
+    const client = (await getDoc(doc(lucia, 'clients', IND))).data() as never
+    const owner: NutritionOwner = { uid: IND, role: 'independent', coachId: IND, intake: null, client }
+    await giveHealthConsent(lucia, IND, null)
+    await assertSucceeds(saveQuestionnaireStep(lucia, owner, 0, form(owner, { sex: 'female' }), null, NOBODY, false))
+    expect((await getDoc(doc(lucia, 'clients', IND))).data()!.sex).toBe('female')
+    await assertSucceeds(saveQuestionnaireStep(lucia, owner, 2, form(owner, { sport: 'Running', level: 'intermediate' }), null, NOBODY, false))
+    expect((await getDoc(doc(lucia, 'nutritionProfiles', IND))).data()!.base.sport).toBe('Running')
+    expect((await getDoc(doc(lucia, 'clients', IND))).data()!.level).toBe('intermediate')
+  })
+
+  it('valida los datos: objetivos conocidos, rangos y fecha de terminado fija', async () => {
+    const owner: NutritionOwner = { uid: TRAINER, role: 'trainer', coachId: TRAINER, intake: null, client: null }
+    const me = db(TRAINER, 'aaron@test.com')
+    await giveHealthConsent(me, TRAINER, null)
+    await assertFails(saveQuestionnaireStep(me, owner, 1, form(owner, { goals: ['bulk' as never] }), null, NOBODY, false))
+    await assertFails(saveQuestionnaireStep(me, owner, 5, form(owner, { waterLiters: '25' }), null, NOBODY, false))
+    await assertSucceeds(saveQuestionnaireStep(me, owner, 5, form(owner), null, NOBODY, true))
+    const done = (await getDoc(doc(me, 'nutritionProfiles', TRAINER))).data()!
+    expect(done.completedAt).not.toBeNull()
+    // No se puede borrar la fecha de terminado.
+    await assertFails(updateDoc(doc(me, 'nutritionProfiles', TRAINER), { completedAt: null, updatedAt: serverTimestamp() }))
+    // Un cliente desactivado no puede escribir.
+    await seedClient('baja', TRAINER, 'disabled')
+    const baja = db('baja', 'baja@test.com')
+    await assertFails(giveHealthConsent(baja, 'baja', null))
+  })
+
+  it('cuestionario: validación de cada paso y edad mínima', () => {
+    const owner: NutritionOwner = { uid: 'x', role: 'trainer', coachId: 'x', intake: null, client: null }
+    expect(validateStep(0, form(owner, { heightCm: '' }))).toHaveProperty('heightCm')
+    expect(validateStep(0, form(owner, { birthDate: `${new Date().getFullYear() - 10}-01-01` })).birthDate).toMatch(/mayores de 14/)
+    expect(validateStep(1, form(owner, { goals: [] }))).toHaveProperty('goals')
+    expect(validateStep(2, form(owner, { competes: true, competitions: [{ date: '', name: '', kind: 'match' }] }))).toHaveProperty('competition0')
+    expect(validateStep(3, form(owner, { allergies: [{ code: 'other', label: ' ', severity: '' }] }))).toHaveProperty('allergy0')
+    expect(validateStep(0, form(owner))).toEqual({})
+    expect(ageFrom('2000-12-31', new Date(2026, 11, 3))).toBe(25)
   })
 })

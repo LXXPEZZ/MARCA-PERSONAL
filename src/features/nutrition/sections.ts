@@ -61,7 +61,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     title: 'Mi perfil nutricional',
     description: 'Cuestionario, semana de entrenos y competiciones, privacidad y qué compartes.',
     icon: 'user',
-    ready: false,
+    ready: true,
   },
 ]
 
