@@ -63,10 +63,17 @@ export function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Calendario">
+        <p>
+          El calendario junta tus entrenamientos, la semana de tu rutina, tu semana tipo (qué días entrenas y con qué intensidad) y tus
+          competiciones. La semana tipo y las competiciones las ves y cambias tú; tu entrenador, si tienes uno activo, las ve para planificar,
+          sin poder cambiarlas. No son datos de salud y no se borran al retirar el consentimiento de ALM Nutrition.
+        </p>
+      </Section>
+
       <Section title="ALM Nutrition">
         <p>
-          Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, semana de entrenos y
-          competiciones, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una
+          Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una
           patología relacionada con la alimentación, tu plan de comidas, tu seguimiento diario (cumplimiento, agua, hambre, saciedad, digestión y notas) y tu lista de la compra. Tu peso se guarda una sola vez, en tus medidas de Progreso. Algunas restricciones pueden revelar creencias religiosas.
         </p>
         <p>

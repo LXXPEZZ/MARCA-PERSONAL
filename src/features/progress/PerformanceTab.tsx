@@ -29,7 +29,7 @@ export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx:
 
   if (!data.tests.length)
     return (
-      <Card>
+      <Card className="theme-performance">
         <Empty
           title="Aún no hay pruebas de rendimiento"
           text="Registra la primera evaluación (sprints, saltos, fuerza, agilidad, resistencia o movilidad) en RENDIMIENTO y aquí verás la evolución, el perfil y las comparativas."
@@ -49,7 +49,7 @@ export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx:
   const shown = series.filter((s) => category === 'all' || s.category === category)
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="theme-performance flex flex-col gap-6">
       <Chips
         label="Categoría"
         value={category}

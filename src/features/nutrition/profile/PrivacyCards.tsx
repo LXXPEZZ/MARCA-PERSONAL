@@ -146,7 +146,8 @@ function DeleteCard({ uid, consentDate }: { uid: string; consentDate: string }) 
       <h3 className="font-display text-lg font-bold">Retirar consentimiento y borrar datos</h3>
       <p className="text-sm text-muted">
         Diste tu consentimiento para tratar tus datos de salud el {consentDate}. Si lo retiras, se borran tu cuestionario, tus datos de salud, tu
-        semana de entrenos, tu plan de comidas, tu seguimiento diario, la conversación con Nutri AI y lo que compartes con tu entrenador. Tu peso y tu altura se quedan en Medidas, porque forman parte de tu progreso.
+        plan de comidas, tu seguimiento diario, tu lista de la compra, la conversación con Nutri AI y lo que compartes con tu entrenador. Tu peso y tu
+        altura se quedan en Medidas, y tu semana de entrenos y tus competiciones en el Calendario, porque forman parte del resto de la app.
       </p>
       {confirming ? (
         <div className="flex flex-col gap-3 rounded-xl border border-danger/40 p-4">

@@ -34,12 +34,12 @@ export function saveNutritionShare(db: Firestore, uid: string, trainerId: string
 /**
  * Retira el consentimiento y borra todos los datos de nutrición de la persona, en una sola operación:
  * cuestionario, datos de salud, semana de entrenos, plan de comidas, seguimiento, chat, permisos y consentimientos.
- * Las medidas corporales (peso y altura) no se borran: pertenecen a Progreso.
+ * Las medidas corporales (peso y altura) y el calendario (semana tipo y competiciones) no se borran: son del resto de la app.
  */
 export async function deleteNutritionData(db: Firestore, uid: string) {
   // Primero los días de Mi seguimiento (son muchos documentos); luego todo lo demás de una vez.
   await deleteAllLogs(db, uid)
   const batch = writeBatch(db)
-  for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionPlans', 'aiUsage', 'nutritionChats', 'shoppingLists', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
+  for (const c of ['nutritionProfiles', 'nutritionHealth', 'nutritionPlans', 'aiUsage', 'nutritionChats', 'shoppingLists', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
   return batch.commit()
 }

@@ -101,6 +101,13 @@
     --color-accent-soft: rgb(163 230 53 / 0.12);
     --color-on-accent: #111315;
   }
+  /* Rendimiento: rojo músculo solo en esa sección (#F04A4F texto y detalles; #D62839 rellenos con texto blanco, AA). */
+  .theme-performance {
+    --color-accent: #f04a4f;
+    --color-accent-strong: #d62839;
+    --color-accent-soft: rgb(240 74 79 / 0.14);
+    --color-on-accent: #ffffff;
+  }
   /* Retrasos escalonados para que los elementos entren uno detrás de otro. */
   .delay-1 { animation-delay: 60ms; }
   .delay-2 { animation-delay: 120ms; }

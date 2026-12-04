@@ -168,7 +168,8 @@ export function formFromDocs(
     week: calendar?.week?.length === 7 ? calendar.week : EMPTY_WEEK,
     sessionMinutes: numText(profile?.activity.sessionMinutes),
     trainingTime: profile?.activity.trainingTime ?? '',
-    competes: profile?.activity.competes ?? null,
+    // Si ha apuntado competiciones en el Calendario, compite aunque el cuestionario dijera otra cosa (así no se borran).
+    competes: calendar?.competitions?.length ? true : (profile?.activity.competes ?? null),
     competitions: calendar?.competitions ?? [],
     dailyActivity: base.dailyActivity,
 
