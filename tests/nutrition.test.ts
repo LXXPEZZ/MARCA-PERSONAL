@@ -4,6 +4,7 @@ import { allowedFoods, checkFood, textMatchesFood, type DietRules } from '../src
 import { FOODS, foodById } from '../src/lib/nutrition/foods'
 import { EU_ALLERGENS } from '../src/lib/nutrition/options'
 import { blockedInPlan, dayMacros, emptyWeek, itemMacros, roundGrams, swapOptions } from '../src/lib/nutrition/plan'
+import { buildPlanPrompt, mealFromAi, planFromAi } from '../src/lib/nutrition/aiPlan'
 import { computeTargets, dayTypeOn, energyPlanFor, leanMassFrom, type TargetInput } from '../src/lib/nutrition/targets'
 
 const health = (patch: Partial<NonNullable<DietRules['health']>> = {}): DietRules['health'] => ({
@@ -152,5 +153,62 @@ describe('plan', () => {
     week[2].meals[0].items = [{ food: 'yogur_natural', grams: 125 }]
     const rules: DietRules = { health: health({ allergies: [{ code: 'milk', label: '', severity: 'mild' }] }), dislikes: [] }
     expect(blockedInPlan(week, rules)).toMatchObject([{ day: 2, meal: 0, item: 0 }])
+  })
+})
+
+describe('Nutri AI: plan', () => {
+  const profile = {
+    base: {},
+    weightTrend: 'stable',
+    targetWeightKg: null,
+    goals: ['performance'],
+    activity: { sessionMinutes: 60, trainingTime: 'afternoon', competes: true },
+    food: { mealsPerDay: 3, mealTimes: '', favorites: ['salmón'], dislikes: ['brócoli'], preferences: ['mediterranean'] },
+    organization: { cookingTime: 'short', budget: 'medium', whoCooks: 'me', eatsOut: 'rarely', portable: true },
+    habits: { waterLiters: 2, hunger: 3, satiety: 3, otherHabits: '' },
+    step: 6,
+    completedAt: null,
+    updatedAt: null,
+  } as never
+  const week = Array.from({ length: 7 }, (_, i) => ({ type: i === 5 ? ('competition' as const) : ('light' as const) }))
+  const targets = (() => {
+    const r = computeTargets(athlete)
+    if (!r.ok) throw new Error('sin datos')
+    return r.byType
+  })()
+
+  it('el mensaje solo lleva alimentos permitidos y ningún dato de salud', () => {
+    const rules: DietRules = { health: health({ allergies: [{ code: 'peanut', label: '', severity: 'severe' }], restrictions: ['vegetarian'] }), dislikes: ['brócoli'] }
+    const { prompt, allowed } = buildPlanPrompt({ profile, week, targets, mealNames: ['Desayuno', 'Comida', 'Cena'], rules })
+    expect(prompt).not.toMatch(/cacahuete|alergi|vegetarian/i)
+    expect(prompt).not.toMatch(/pechuga_pollo/)
+    expect(prompt).toContain('almendras: Almendras crudas')
+    expect(prompt).toContain('Sábado (competición)')
+    expect(prompt).toContain('No le gustan (evítalos): brócoli')
+    expect(allowed.some((f) => f.allergens.includes('peanut') || f.tags.includes('meat'))).toBe(false)
+  })
+
+  it('la respuesta se limpia: fuera lo no permitido, comidas de la persona y cantidades ajustadas a su energía', () => {
+    const res = {
+      days: Array.from({ length: 7 }, () => ({
+        meals: [
+          { dish: 'Avena con plátano', notes: 'Templada', items: [{ food: 'copos_avena', grams: 60 }, { food: 'platano', grams: 120 }, { food: 'crema_cacahuete', grams: 20 }] },
+          { dish: 'Lentejas', notes: '', items: [{ food: 'lentejas', grams: 80 }, { food: 'inventado', grams: 50 }] },
+          { dish: 'Tortilla', notes: '', items: [{ food: 'huevo', grams: 100 }] },
+          { dish: 'Sobra', notes: '', items: [{ food: 'manzana', grams: 180 }] },
+        ],
+      })),
+    }
+    const allowedIds = new Set(['copos_avena', 'platano', 'lentejas', 'huevo', 'manzana'])
+    const { week: w, dropped } = planFromAi(res, ['Desayuno', 'Comida', 'Cena'], allowedIds, () => 2000)
+    expect(dropped).toBe(14) // cacahuete e inventado, 7 días
+    expect(w).toHaveLength(7)
+    expect(w[0].meals.map((m) => m.name)).toEqual(['Desayuno', 'Comida', 'Cena'])
+    expect(w[0].meals[0].notes).toBe('Avena con plátano. Templada')
+    // 1072 kcal → ajuste máximo del 25 %
+    expect(w[0].meals[0].items[0].grams).toBe(75)
+    expect(() => planFromAi({ days: [] }, ['Comida'], allowedIds, () => null)).toThrow(/incompleta/)
+    expect(() => mealFromAi({ items: [{ food: 'x', grams: 10 }] }, 'Cena', allowedIds)).toThrow(/ningún alimento/)
+    expect(mealFromAi({ dish: 'Ensalada', items: [{ food: 'manzana', grams: 151 }] }, 'Cena', allowedIds)).toEqual({ name: 'Cena', items: [{ food: 'manzana', grams: 150 }], notes: 'Ensalada' })
   })
 })

@@ -5,13 +5,16 @@ import { Card } from '../../../components/ui/Card'
 import { Icon } from '../../../components/ui/Icon'
 import { Notice } from '../../../components/ui/Notice'
 import { Spinner } from '../../../components/ui/Spinner'
+import { aiConfigured, aiErrorMessage, generateJson } from '../../../lib/ai'
+import { buildMealPrompt, hasAiConsent, mealFromAi, mealSchema, takeAiUsage, type AiMealResponse } from '../../../lib/nutrition/aiPlan'
 import { errorMessage } from '../../../lib/errors'
 import { db } from '../../../lib/firebase'
 import { WEEKDAYS } from '../../../lib/nutrition/options'
 import { PLAN_LIMITS, blockedInPlan, dayMacros, emptyWeek, savePlan, type PlanDay, type PlanMeal } from '../../../lib/nutrition/plan'
 import { EMPTY_WEEK, hasHealthConsent, type NutritionOwner } from '../../../lib/nutrition/profile'
-import { weekdayIndex, type DayTargets } from '../../../lib/nutrition/targets'
+import { isoDate, weekdayIndex, type DayTargets } from '../../../lib/nutrition/targets'
 import { useNutritionData, useNutritionOwner } from '../data'
+import { AiPlanCard } from './AiPlanCard'
 import { MealCard } from './MealCard'
 import { dayTypeName, dietRulesFor, fmt, targetsFor } from './model'
 import { TargetsCard } from './TargetsCard'
@@ -103,6 +106,22 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
   }
 
   const change = (next: PlanDay[]) => setDraft(next)
+  const canAi = aiConfigured() && hasAiConsent(data.consent)
+
+  /** Otra propuesta de Nutri AI para una comida. Lanza un error con el mensaje para la persona. */
+  async function regenerateMeal(d: number, mi: number) {
+    if (!plan || !data.profile) return
+    if (!(await takeAiUsage(db, owner.uid, 'meals', isoDate(new Date())))) throw new Error('Ya has pedido 10 comidas a la IA hoy. Mañana podrás volver a hacerlo.')
+    try {
+      const input = { profile: data.profile, week, targets: targets.ok ? targets.byType : null, mealNames: plan[d].meals.map((m) => m.name), rules }
+      const { prompt, allowed } = buildMealPrompt(input, d, mi, plan[d])
+      const res = await generateJson<AiMealResponse>(prompt, mealSchema, 2000)
+      const meal = mealFromAi(res, plan[d].meals[mi].name, new Set(allowed.map((f) => f.id)))
+      setMeals(d, plan[d].meals.map((x, j) => (j === mi ? meal : x)))
+    } catch (err) {
+      throw new Error(aiErrorMessage(err))
+    }
+  }
   const setMeals = (d: number, meals: PlanMeal[]) => plan && change(plan.map((x, i) => (i === d ? { meals } : x)))
 
   return (
@@ -130,7 +149,16 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
               Empezar mi plan
             </Button>
           </Card>
-          <AiCard />
+          <AiPlanCard
+            uid={owner.uid}
+            consent={data.consent!}
+            profile={data.profile!}
+            plan={data.plan}
+            week={week}
+            targets={targets.ok ? targets.byType : null}
+            rules={rules}
+            onSaved={() => setDraft(null)}
+          />
         </div>
       ) : (
         <>
@@ -166,6 +194,7 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
                   rules={rules}
                   onChange={(m) => setMeals(day, plan[day].meals.map((x, j) => (j === mi ? m : x)))}
                   onRemove={() => setMeals(day, plan[day].meals.filter((_, j) => j !== mi))}
+                  onAiRegenerate={canAi ? () => regenerateMeal(day, mi) : undefined}
                 />
               ))}
               {plan[day].meals.length < PLAN_LIMITS.meals && (
@@ -207,7 +236,16 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
               <Icon name="copy" size={16} /> Copiar
             </Button>
           </Card>
-          <AiCard />
+          <AiPlanCard
+            uid={owner.uid}
+            consent={data.consent!}
+            profile={data.profile!}
+            plan={data.plan}
+            week={week}
+            targets={targets.ok ? targets.byType : null}
+            rules={rules}
+            onSaved={() => setDraft(null)}
+          />
         </>
       )}
     </div>
@@ -275,24 +313,5 @@ function BlockedNotice({ plan, rules }: { plan: PlanDay[]; rules: ReturnType<typ
         ))}
       </ul>
     </Notice>
-  )
-}
-
-/** La generación con IA aún no está conectada: se dice claramente, sin simular nada. */
-function AiCard() {
-  return (
-    <Card className="flex flex-col items-start gap-3">
-      <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-xl bg-raised text-muted">
-        <Icon name="chat" size={20} />
-      </span>
-      <h2 className="font-display text-lg font-bold">Generar con Nutri AI</h2>
-      <p className="text-sm text-muted">
-        Todavía no está conectado. Cuando lo esté, propondrá una semana de platos con tus gustos y la app comprobará cada alimento contra tus alergias y
-        restricciones antes de guardarlo.
-      </p>
-      <Button variant="secondary" disabled>
-        Aún no disponible
-      </Button>
-    </Card>
   )
 }

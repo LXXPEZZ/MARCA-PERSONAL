@@ -264,5 +264,12 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   misma cantidad de su nutriente principal), copiar un día a otros, notas de preparación y guardado automático.
 - **Hoy**: tipo de día (o competición), estimación del día, comidas de hoy y aviso si se compite mañana.
 - **Compartir**: tercer interruptor «Plan de comidas»; el entrenador lo ve en solo lectura. Borrar datos también borra el plan.
-- La generación con IA aparece como «Aún no disponible» hasta conectar Gemini (falta la clave de App Check).
-- 94 pruebas OK (10 de cálculo en `tests/nutrition.test.ts` y 3 de reglas del plan).
+- **Nutri AI para el plan** (`src/lib/ai.ts`, `aiPlan.ts`): Firebase AI Logic con la Gemini Developer API gratuita
+  (modelo `gemini-3.5-flash-lite`) y App Check con reCAPTCHA Enterprise (clave de sitio en `.env.production`). Los SDK se
+  cargan solo al usar la IA. Consentimiento propio (`aiAt`/`aiVersion` en `nutritionConsents`, versión `nutri-ai-v1`).
+  A la IA solo se envían objetivos, tipo y estimación de cada día, comidas, preferencias, gustos y la lista de alimentos
+  permitidos: nada de nombre, email, edad, peso ni datos de salud. La respuesta se limpia (solo ids permitidos), las
+  cantidades se ajustan a la energía del día (±25 %) y se guarda con las mismas comprobaciones que un plan a mano.
+  «Generar mi semana» (3 al día) y «Otra propuesta con IA» por comida (10 al día), contados en `aiUsage/{uid}`.
+  En el emulador la IA no se ofrece; se prueba en producción tras publicar.
+- 97 pruebas OK (12 de cálculo e IA en `tests/nutrition.test.ts`, 3 de reglas del plan y 1 de consentimiento y uso de la IA).

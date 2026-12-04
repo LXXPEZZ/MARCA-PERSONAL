@@ -44,6 +44,7 @@ import type { ClientExerciseDoc, InviteDoc } from '../src/lib/types'
 import { ageFrom, formFromDocs, giveHealthConsent, saveQuestionnaireStep, validateStep, type NutritionOwner, type QuestionnaireForm } from '../src/lib/nutrition/profile'
 import { deleteNutritionData, saveNutritionShare } from '../src/lib/nutrition/sharing'
 import { emptyWeek, savePlan } from '../src/lib/nutrition/plan'
+import { setAiConsent, takeAiUsage } from '../src/lib/nutrition/aiPlan'
 
 let env: RulesTestEnvironment
 
@@ -1541,5 +1542,31 @@ describe('ALM Nutrition: plan de comidas', () => {
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionPlans', 'nico')))
     await assertSucceeds(deleteNutritionData(nico, 'nico'))
     expect((await getDoc(doc(nico, 'nutritionPlans', 'nico'))).exists()).toBe(false)
+  })
+})
+
+describe('ALM Nutrition: consentimiento y uso de Nutri AI', () => {
+  it('sin consentimiento de Nutri AI no se apunta uso; con él, hay tope diario y no se puede bajar el contador', async () => {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const nico = db('nico', 'nico@test.com')
+    await giveHealthConsent(nico, 'nico', null)
+    await assertFails(takeAiUsage(nico, 'nico', 'plans', '2026-12-04'))
+    const consent = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data() as never
+    await assertSucceeds(setAiConsent(nico, 'nico', consent, true))
+    const withAi = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data()!
+    expect(withAi.aiVersion).toBe('nutri-ai-v1')
+    // El consentimiento de salud se mantiene.
+    expect(withAi.healthDataAt).toEqual((consent as { healthDataAt: unknown }).healthDataAt)
+    for (let i = 0; i < 3; i++) expect(await takeAiUsage(nico, 'nico', 'plans', '2026-12-04')).toBe(true)
+    expect(await takeAiUsage(nico, 'nico', 'plans', '2026-12-04')).toBe(false)
+    await assertFails(setDoc(doc(nico, 'aiUsage', 'nico'), { date: '2026-12-04', plans: 0, meals: 0, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'aiUsage', 'nico'), { date: '2026-12-04', plans: 4, meals: 0, updatedAt: serverTimestamp() }))
+    // Al día siguiente vuelve a haber cupo.
+    expect(await takeAiUsage(nico, 'nico', 'plans', '2026-12-05')).toBe(true)
+    await assertFails(getDoc(doc(db(TRAINER), 'aiUsage', 'nico')))
+    // Retirar el permiso de Nutri AI bloquea el uso.
+    await assertSucceeds(setAiConsent(nico, 'nico', withAi as never, false))
+    await assertFails(takeAiUsage(nico, 'nico', 'meals', '2026-12-05'))
   })
 })

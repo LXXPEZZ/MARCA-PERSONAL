@@ -973,6 +973,26 @@ service cloud.firestore {
       allow delete: if signedIn() && ownerId == uid();
     }
 
+    // Uso diario de Nutri AI por persona. Es un tope de cortesía que aplica la app (sin servidor no puede ser infalible);
+    // Firebase limita además las peticiones por minuto y el cupo gratuito del proyecto.
+    match /aiUsage/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && hasNutritionConsent()
+        && get(docPath('nutritionConsents', uid())).data.aiAt != null
+        && request.resource.data.keys().hasOnly(['date', 'plans', 'meals', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['date', 'plans', 'meals', 'updatedAt'])
+        && isDateStr(request.resource.data.date, false)
+        && request.resource.data.plans is int && request.resource.data.plans >= 0 && request.resource.data.plans <= 3
+        && request.resource.data.meals is int && request.resource.data.meals >= 0 && request.resource.data.meals <= 10
+        && request.resource.data.updatedAt == request.time
+        // El mismo día, los contadores solo suben.
+        && (resource == null || resource.data.date != request.resource.data.date
+          || (request.resource.data.plans >= resource.data.plans && request.resource.data.meals >= resource.data.meals));
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
     // Semana tipo y competiciones. Hoy la usa nutrición; será la base del Calendario.
     match /activityCalendars/{ownerId} {
       allow get: if signedIn() && (ownerId == uid() || nutritionSharedWithMe(ownerId, 'profile'));

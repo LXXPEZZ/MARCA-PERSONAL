@@ -17,8 +17,23 @@ export function MacroLine({ kcal, protein, carbs, fat }: { kcal: number; protein
 }
 
 /** Una comida del plan: alimentos con sus gramos, cambiar por un equivalente, añadir y notas. */
-export function MealCard({ meal, rules, onChange, onRemove }: { meal: PlanMeal; rules: DietRules; onChange: (m: PlanMeal) => void; onRemove: () => void }) {
+export function MealCard({
+  meal,
+  rules,
+  onChange,
+  onRemove,
+  onAiRegenerate,
+}: {
+  meal: PlanMeal
+  rules: DietRules
+  onChange: (m: PlanMeal) => void
+  onRemove: () => void
+  /** Solo si Nutri AI está activado. */
+  onAiRegenerate?: () => Promise<void>
+}) {
   const [picking, setPicking] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState('')
   const [swapping, setSwapping] = useState<number | null>(null)
   const total = mealMacros(meal)
 
@@ -105,12 +120,35 @@ export function MealCard({ meal, rules, onChange, onRemove }: { meal: PlanMeal; 
           }}
         />
       ) : (
-        meal.items.length < PLAN_LIMITS.items && (
-          <Button variant="secondary" size="sm" className="self-start" onClick={() => setPicking(true)}>
-            <Icon name="plus" size={16} /> Añadir alimento
-          </Button>
-        )
+        <div className="flex flex-wrap gap-2">
+          {meal.items.length < PLAN_LIMITS.items && (
+            <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
+              <Icon name="plus" size={16} /> Añadir alimento
+            </Button>
+          )}
+          {onAiRegenerate && (
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={aiBusy}
+              onClick={async () => {
+                setAiBusy(true)
+                setAiError('')
+                try {
+                  await onAiRegenerate()
+                } catch (err) {
+                  setAiError(err instanceof Error ? err.message : 'La IA no ha podido responder.')
+                } finally {
+                  setAiBusy(false)
+                }
+              }}
+            >
+              <Icon name="chat" size={16} /> {aiBusy ? 'Pensando…' : 'Otra propuesta con IA'}
+            </Button>
+          )}
+        </div>
       )}
+      {aiError && <p className="text-sm text-danger">{aiError}</p>}
 
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-faint">Preparación y notas</span>
