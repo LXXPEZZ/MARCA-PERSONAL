@@ -21,15 +21,15 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     title: 'Resumen del día',
     description: 'Tipo de día, calorías y macros orientativos, comidas de hoy y agua.',
     icon: 'home',
-    ready: false,
+    ready: true,
   },
   {
     path: 'plan',
     label: 'Plan',
     title: 'Plan de alimentación',
-    description: 'Tu semana de comidas con ingredientes en gramos, macros, preparación y alternativas.',
+    description: 'Tus calorías y macros orientativos por tipo de día y tu semana de comidas en gramos, con alternativas.',
     icon: 'plate',
-    ready: false,
+    ready: true,
   },
   {
     path: 'nutri-ai',

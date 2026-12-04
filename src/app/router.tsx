@@ -27,6 +27,7 @@ import { NutritionLayout } from '../features/nutrition/NutritionLayout'
 import { NutritionSectionPage } from '../features/nutrition/NutritionSectionPage'
 import { NUTRITION_SECTIONS } from '../features/nutrition/sections'
 import { NutritionProfilePage } from '../features/nutrition/profile/NutritionProfilePage'
+import { PlanPage } from '../features/nutrition/plan/PlanPage'
 import { TrainerHome } from '../features/trainer/TrainerHome'
 import { ClientLayout } from './ClientLayout'
 import { TrainerLayout } from './TrainerLayout'
@@ -96,6 +97,7 @@ const nutritionRoute = {
   children: [
     { index: true, element: <NutritionHome /> },
     { path: 'perfil', element: <NutritionProfilePage /> },
+    { path: 'plan', element: <PlanPage /> },
     ...NUTRITION_SECTIONS.filter((s) => !s.ready && s.path !== '').map((s) => ({ path: s.path, element: <NutritionSectionPage path={s.path} /> })),
   ],
 }

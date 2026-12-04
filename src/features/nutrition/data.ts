@@ -1,6 +1,7 @@
 import { doc, onSnapshot } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { db } from '../../lib/firebase'
+import type { NutritionPlanDoc } from '../../lib/nutrition/plan'
 import type { NutritionOwner } from '../../lib/nutrition/profile'
 import type { ActivityCalendarDoc, NutritionConsentDoc, NutritionHealthDoc, NutritionProfileDoc } from '../../lib/nutrition/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -41,13 +42,15 @@ export function useNutritionData(uid: string) {
   const profile = useDocLive<NutritionProfileDoc>('nutritionProfiles', uid)
   const health = useDocLive<NutritionHealthDoc>('nutritionHealth', uid)
   const calendar = useDocLive<ActivityCalendarDoc>('activityCalendars', uid)
+  const plan = useDocLive<NutritionPlanDoc>('nutritionPlans', uid)
   const measurements = useMeasurements(uid)
-  const parts = [consent, profile, health, calendar, measurements]
+  const parts = [consent, profile, health, calendar, plan, measurements]
   return {
     consent: consent.data,
     profile: profile.data,
     health: health.data,
     calendar: calendar.data,
+    plan: plan.data,
     measurements: measurements.data,
     loading: parts.some((p) => p.loading),
     error: parts.some((p) => p.error),

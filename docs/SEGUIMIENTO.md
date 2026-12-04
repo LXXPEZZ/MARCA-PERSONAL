@@ -247,3 +247,29 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - El independiente y el entrenador no tienen nada que compartir: solo ven la opción de borrar.
 - 81 pruebas OK (4 nuevas). Prueba en el navegador: cliente comparte por partes, entrenador ve solo eso, cliente borra y
   el entrenador deja de verlo.
+
+## 04/12/2026 · ALM Nutrition, parte 4 (cálculos, tabla de alimentos y plan)
+
+- **Tabla de alimentos** (`src/lib/nutrition/foods.ts`): 190 alimentos habituales con kcal, proteínas, hidratos, grasas y
+  fibra por 100 g, sacados de USDA SR28 (dominio público; cada fila lleva su número NDB), categoría de la compra, los
+  alérgenos de la UE que contiene y una ración casera («1 huevo = 50 g»). Va dentro de la app: no gasta lecturas.
+- **Filtro de seguridad** (`diet.ts`): alergias, celiaquía, gluten, lactosa, restricciones (vegana, vegetariana, halal…) y
+  alimentos excluidos ocultan el alimento en el buscador, en los cambios y antes de guardar. Lo que no gusta solo avisa.
+  Fructosa, sorbitol e histamina no se filtran solas. Productos envasados: aviso de revisar la etiqueta.
+- **Estimaciones** (`targets.ts`): Mifflin-St Jeor (o Cunningham si hay masa magra medida), actividad diaria, gasto del
+  entreno por METs y objetivo; hidratos por kg según el tipo de día (3 a 9 g/kg), proteínas 1,6-2 g/kg, grasas 20-35 % y
+  agua. Siempre «orientativas», sin bajar del gasto en reposo y sin déficit en menores de 18.
+- **Plan** (`nutritionPlans/{uid}`, un documento por persona): semana de 7 días con las comidas de su cuestionario,
+  alimentos en gramos, barras contra el objetivo del tipo de día, cambiar un alimento por un equivalente (misma familia,
+  misma cantidad de su nutriente principal), copiar un día a otros, notas de preparación y guardado automático.
+- **Hoy**: tipo de día (o competición), estimación del día, comidas de hoy y aviso si se compite mañana.
+- **Compartir**: tercer interruptor «Plan de comidas»; el entrenador lo ve en solo lectura. Borrar datos también borra el plan.
+- **Nutri AI para el plan** (`src/lib/ai.ts`, `aiPlan.ts`): Firebase AI Logic con la Gemini Developer API gratuita
+  (modelo `gemini-3.5-flash-lite`) y App Check con reCAPTCHA Enterprise (clave de sitio en `.env.production`). Los SDK se
+  cargan solo al usar la IA. Consentimiento propio (`aiAt`/`aiVersion` en `nutritionConsents`, versión `nutri-ai-v1`).
+  A la IA solo se envían objetivos, tipo y estimación de cada día, comidas, preferencias, gustos y la lista de alimentos
+  permitidos: nada de nombre, email, edad, peso ni datos de salud. La respuesta se limpia (solo ids permitidos), las
+  cantidades se ajustan a la energía del día (±25 %) y se guarda con las mismas comprobaciones que un plan a mano.
+  «Generar mi semana» (3 al día) y «Otra propuesta con IA» por comida (10 al día), contados en `aiUsage/{uid}`.
+  En el emulador la IA no se ofrece; se prueba en producción tras publicar.
+- 97 pruebas OK (12 de cálculo e IA en `tests/nutrition.test.ts`, 3 de reglas del plan y 1 de consentimiento y uso de la IA).

@@ -67,11 +67,11 @@ export function PrivacyPage() {
         <p>
           Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, semana de entrenos y
           competiciones, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una
-          patología relacionada con la alimentación. Algunas restricciones pueden revelar creencias religiosas.
+          patología relacionada con la alimentación, y tu plan de comidas. Algunas restricciones pueden revelar creencias religiosas.
         </p>
         <p>
           Solo se usan para orientarte sobre tu alimentación deportiva y con tu consentimiento explícito (art. 9.2.a RGPD), que se pide aparte
-          antes de empezar. Solo tú ves estos datos: tu entrenador únicamente verá lo que decidas compartir con él, apartado por apartado.
+          antes de empezar. Solo tú ves estos datos: tu entrenador únicamente verá lo que decidas compartir con él, apartado por apartado. Puedes retirar el consentimiento y borrar todos tus datos de nutrición cuando quieras desde tu perfil nutricional.
         </p>
         <p>
           ALM Nutrition ofrece información educativa y orientativa. No diagnostica ni trata enfermedades ni sustituye a un

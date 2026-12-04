@@ -825,12 +825,13 @@ service cloud.firestore {
     }
 
     // El entrenador puede leer un apartado de nutrición de un cliente solo si el cliente se lo ha compartido
-    // (nutritionShares) y sigue siendo su cliente activo. scope: 'profile' (cuestionario y semana) o 'health' (salud).
+    // (nutritionShares) y sigue siendo su cliente activo. scope: 'profile' (cuestionario y semana), 'health' (salud)
+    // o 'plan' (plan de comidas).
     function nutritionSharedWithMe(ownerId, scope) {
       return isTrainer()
         && exists(docPath('nutritionShares', ownerId))
         && get(docPath('nutritionShares', ownerId)).data.trainerId == uid()
-        && get(docPath('nutritionShares', ownerId)).data[scope] == true
+        && get(docPath('nutritionShares', ownerId)).data.get(scope, false) == true
         && exists(docPath('clients', ownerId))
         && get(docPath('clients', ownerId)).data.trainerId == uid()
         && get(docPath('clients', ownerId)).data.status == 'active';
@@ -848,11 +849,12 @@ service cloud.firestore {
         && exists(docPath('clients', uid()))
         && myClientDoc().status == 'active'
         && hasNutritionConsent()
-        && request.resource.data.keys().hasOnly(['trainerId', 'profile', 'health', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['trainerId', 'profile', 'health', 'plan', 'updatedAt'])
         && request.resource.data.keys().hasAll(['trainerId', 'profile', 'health', 'updatedAt'])
         && request.resource.data.trainerId == myClientDoc().trainerId
         && request.resource.data.profile is bool
         && request.resource.data.health is bool
+        && request.resource.data.get('plan', false) is bool
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && ownerId == uid();
     }
@@ -949,6 +951,45 @@ service cloud.firestore {
         && isList(request.resource.data.supplements, 20)
         && optBool(request.resource.data.clinical)
         && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
+    // Plan semanal de comidas (uno por persona). Las reglas validan la forma y el tamaño; que ningún alimento
+    // choque con alergias, intolerancias o restricciones lo comprueba la app antes de guardar.
+    match /nutritionPlans/{ownerId} {
+      allow get: if signedIn() && (ownerId == uid() || nutritionSharedWithMe(ownerId, 'plan'));
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && hasNutritionConsent()
+        && request.resource.data.keys().hasOnly(['week', 'source', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['week', 'source', 'createdAt', 'updatedAt'])
+        && request.resource.data.week is list
+        && request.resource.data.week.size() == 7
+        && request.resource.data.source in ['manual', 'ai']
+        && request.resource.data.updatedAt == request.time
+        && (resource == null
+          ? request.resource.data.createdAt == request.time
+          : request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if signedIn() && ownerId == uid();
+    }
+
+    // Uso diario de Nutri AI por persona. Es un tope de cortesía que aplica la app (sin servidor no puede ser infalible);
+    // Firebase limita además las peticiones por minuto y el cupo gratuito del proyecto.
+    match /aiUsage/{ownerId} {
+      allow get: if signedIn() && ownerId == uid();
+      allow list: if false;
+      allow create, update: if nutritionUser(ownerId)
+        && hasNutritionConsent()
+        && get(docPath('nutritionConsents', uid())).data.aiAt != null
+        && request.resource.data.keys().hasOnly(['date', 'plans', 'meals', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['date', 'plans', 'meals', 'updatedAt'])
+        && isDateStr(request.resource.data.date, false)
+        && request.resource.data.plans is int && request.resource.data.plans >= 0 && request.resource.data.plans <= 3
+        && request.resource.data.meals is int && request.resource.data.meals >= 0 && request.resource.data.meals <= 10
+        && request.resource.data.updatedAt == request.time
+        // El mismo día, los contadores solo suben.
+        && (resource == null || resource.data.date != request.resource.data.date
+          || (request.resource.data.plans >= resource.data.plans && request.resource.data.meals >= resource.data.meals));
       allow delete: if signedIn() && ownerId == uid();
     }
 

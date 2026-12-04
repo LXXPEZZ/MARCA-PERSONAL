@@ -8,22 +8,26 @@ export interface NutritionShareDoc {
   profile: boolean
   /** Alergias, intolerancias, restricciones, alimentos excluidos, suplementos y patologías. */
   health: boolean
+  /** Plan semanal de comidas. Los documentos anteriores a este campo no lo tienen (= no compartido). */
+  plan?: boolean
   updatedAt: Timestamp
 }
 
 /** Guarda qué comparte el cliente. Si no comparte nada, se borra el permiso. */
-export function saveNutritionShare(db: Firestore, uid: string, trainerId: string, share: { profile: boolean; health: boolean }) {
-  if (!share.profile && !share.health) return deleteDoc(doc(db, 'nutritionShares', uid))
-  return setDoc(doc(db, 'nutritionShares', uid), { trainerId, profile: share.profile, health: share.health, updatedAt: serverTimestamp() })
+export type NutritionShare = { profile: boolean; health: boolean; plan: boolean }
+
+export function saveNutritionShare(db: Firestore, uid: string, trainerId: string, share: NutritionShare) {
+  if (!share.profile && !share.health && !share.plan) return deleteDoc(doc(db, 'nutritionShares', uid))
+  return setDoc(doc(db, 'nutritionShares', uid), { trainerId, profile: share.profile, health: share.health, plan: share.plan, updatedAt: serverTimestamp() })
 }
 
 /**
  * Retira el consentimiento y borra todos los datos de nutrición de la persona, en una sola operación:
- * cuestionario, datos de salud, semana de entrenos, permisos para el entrenador y consentimientos.
+ * cuestionario, datos de salud, semana de entrenos, plan de comidas, permisos para el entrenador y consentimientos.
  * Las medidas corporales (peso y altura) no se borran: pertenecen a Progreso.
  */
 export function deleteNutritionData(db: Firestore, uid: string) {
   const batch = writeBatch(db)
-  for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
+  for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionPlans', 'aiUsage', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
   return batch.commit()
 }
