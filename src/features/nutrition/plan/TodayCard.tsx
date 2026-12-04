@@ -7,6 +7,8 @@ import { EMPTY_WEEK, type NutritionOwner } from '../../../lib/nutrition/profile'
 import { dayTypeOn, isoDate, weekdayIndex } from '../../../lib/nutrition/targets'
 import type { ActivityCalendarDoc, NutritionProfileDoc } from '../../../lib/nutrition/types'
 import type { BodyMeasurementDoc, WithId } from '../../../lib/types'
+import { ADHERENCE_OPTIONS, type NutritionLogDoc } from '../../../lib/nutrition/tracking'
+import { useDocLive } from '../data'
 import { dayTypeName, fmt, targetsFor } from './model'
 
 /** Resumen de hoy: tipo de día, estimación del día y comidas del plan. */
@@ -32,6 +34,8 @@ export function TodayCard({
   const t = targets.ok ? targets.byType[type] : null
   const day = plan?.week[weekdayIndex(now)]
   const planned = day ? dayMacros(day) : null
+  const log = useDocLive<NutritionLogDoc>(`nutritionLogs/${owner.uid}/days`, isoDate(now)).data
+  const water = log?.waterLiters ?? 0
 
   return (
     <Card className="flex flex-col gap-5 sm:p-6">
@@ -91,9 +95,34 @@ export function TodayCard({
       ) : (
         <p className="text-sm text-muted">{plan ? 'Hoy no tienes comidas en tu plan.' : 'Aún no tienes plan de comidas.'}</p>
       )}
-      <Link to="plan" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-accent hover:underline">
-        {plan ? 'Ver y editar mi plan' : 'Montar mi plan'} <Icon name="back" size={16} className="rotate-180" />
-      </Link>
+      <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-semibold">Tu registro de hoy</h3>
+          <span className="text-xs text-faint">
+            {log?.adherence != null ? `Plan: ${ADHERENCE_OPTIONS.find((o) => o[0] === log.adherence)?.[1].toLowerCase()}` : 'Sin apuntar'}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-sm">
+          <Icon name="drop" size={18} className="shrink-0 text-accent" />
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-raised" aria-hidden="true">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${t ? Math.min(100, (water / t.waterLiters) * 100) : 0}%` }} />
+          </div>
+          <span className="shrink-0 tabular-nums">
+            {water.toLocaleString('es-ES')} {t ? `de ${t.waterLiters.toLocaleString('es-ES')} ` : ''}l
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        <Link to="plan" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+          {plan ? 'Ver y editar mi plan' : 'Montar mi plan'} <Icon name="back" size={16} className="rotate-180" />
+        </Link>
+        <Link to="seguimiento" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+          Apuntar mi día <Icon name="back" size={16} className="rotate-180" />
+        </Link>
+        <Link to="nutri-ai" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+          Preguntar a Nutri AI <Icon name="back" size={16} className="rotate-180" />
+        </Link>
+      </div>
     </Card>
   )
 }

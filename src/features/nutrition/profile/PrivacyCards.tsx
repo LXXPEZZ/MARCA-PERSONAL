@@ -40,7 +40,7 @@ function Toggle({ checked, onChange, title, text, disabled }: { checked: boolean
   )
 }
 
-const NONE: NutritionShare = { profile: false, health: false, plan: false }
+const NONE: NutritionShare = { profile: false, health: false, plan: false, log: false }
 
 function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
   const [share, setShare] = useState<NutritionShare | null>(null)
@@ -54,7 +54,7 @@ function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
         (snap) => {
           const d = snap.data() as NutritionShareDoc | undefined
           // Si cambió de entrenador, el permiso antiguo no vale: se muestra como no compartido.
-          setShare(d && d.trainerId === trainerId ? { profile: d.profile, health: d.health, plan: d.plan ?? false } : NONE)
+          setShare(d && d.trainerId === trainerId ? { profile: d.profile, health: d.health, plan: d.plan ?? false, log: d.log ?? false } : NONE)
         },
         () => setShare(NONE),
       ),
@@ -110,6 +110,13 @@ function ShareCard({ uid, trainerId }: { uid: string; trainerId: string }) {
             disabled={busy}
             onChange={(v) => change({ ...share, plan: v })}
           />
+          <Toggle
+            title="Mi seguimiento"
+            text="Lo que registras cada día: cumplimiento del plan, agua, hambre, saciedad, digestión y notas."
+            checked={share.log}
+            disabled={busy}
+            onChange={(v) => change({ ...share, log: v })}
+          />
         </div>
       )}
       {failure && <Notice tone="error">{failure}</Notice>}
@@ -139,7 +146,7 @@ function DeleteCard({ uid, consentDate }: { uid: string; consentDate: string }) 
       <h3 className="font-display text-lg font-bold">Retirar consentimiento y borrar datos</h3>
       <p className="text-sm text-muted">
         Diste tu consentimiento para tratar tus datos de salud el {consentDate}. Si lo retiras, se borran tu cuestionario, tus datos de salud, tu
-        semana de entrenos, tu plan de comidas y lo que compartes con tu entrenador. Tu peso y tu altura se quedan en Medidas, porque forman parte de tu progreso.
+        semana de entrenos, tu plan de comidas, tu seguimiento diario, la conversación con Nutri AI y lo que compartes con tu entrenador. Tu peso y tu altura se quedan en Medidas, porque forman parte de tu progreso.
       </p>
       {confirming ? (
         <div className="flex flex-col gap-3 rounded-xl border border-danger/40 p-4">

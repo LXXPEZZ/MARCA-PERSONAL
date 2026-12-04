@@ -7,8 +7,9 @@ import type { NutritionShareDoc } from '../../lib/nutrition/sharing'
 import type { ActivityCalendarDoc, NutritionHealthDoc, NutritionProfileDoc } from '../../lib/nutrition/types'
 import type { ClientDoc, ClientIntakeDoc } from '../../lib/types'
 import { useMeasurements } from '../measurements/data'
-import { useDocLive } from './data'
+import { useDocLive, useNutritionLogs } from './data'
 import { PlanWeekView } from './plan/PlanWeekView'
+import { TrackingSummary } from './tracking/TrackingSummary'
 import { healthSummary, summary } from './profile/Summary'
 
 /**
@@ -32,9 +33,10 @@ export function ClientNutritionCard({
   const calendar = useDocLive<ActivityCalendarDoc>('activityCalendars', clientId, !!s?.profile)
   const health = useDocLive<NutritionHealthDoc>('nutritionHealth', clientId, !!s?.health)
   const plan = useDocLive<NutritionPlanDoc>('nutritionPlans', clientId, !!s?.plan)
+  const logs = useNutritionLogs(clientId, !!s?.log)
   const measurements = useMeasurements(clientId, trainerId)
   const firstName = client.displayName.split(' ')[0]
-  const loading = share.loading || profile.loading || calendar.loading || health.loading || plan.loading
+  const loading = share.loading || profile.loading || calendar.loading || health.loading || plan.loading || logs.loading
 
   const f = formFromDocs(
     { uid: clientId, role: 'client', coachId: trainerId, intake, client },
@@ -58,7 +60,7 @@ export function ClientNutritionCard({
 
       {loading ? (
         <Spinner label="Cargando…" />
-      ) : !s || (!s.profile && !s.health && !s.plan) ? (
+      ) : !s || (!s.profile && !s.health && !s.plan && !s.log) ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-sm text-faint">
           {firstName} no comparte su nutrición contigo. Puede activarlo desde ALM Nutrition, en su perfil nutricional.
         </p>
@@ -89,7 +91,13 @@ export function ClientNutritionCard({
               {plan.data ? <PlanWeekView week={plan.data.week} /> : <p className="text-sm text-faint">Todavía no ha montado su plan.</p>}
             </section>
           )}
-          {(s.profile || s.plan) && !s.health && <p className="text-xs text-faint">No comparte sus alergias ni otros datos de salud.</p>}
+          {s.log && (
+            <section className="flex flex-col gap-3 rounded-xl border border-line p-4">
+              <h3 className="text-sm font-semibold">Su seguimiento</h3>
+              {logs.error ? <p className="text-sm text-danger">No se ha podido cargar.</p> : <TrackingSummary logs={logs.data} />}
+            </section>
+          )}
+          {(s.profile || s.plan || s.log) && !s.health && <p className="text-xs text-faint">No comparte sus alergias ni otros datos de salud.</p>}
         </div>
       )}
     </Card>

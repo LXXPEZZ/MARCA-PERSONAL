@@ -29,6 +29,8 @@ import { NUTRITION_SECTIONS } from '../features/nutrition/sections'
 import { NutritionProfilePage } from '../features/nutrition/profile/NutritionProfilePage'
 import { PlanPage } from '../features/nutrition/plan/PlanPage'
 import { ChatPage } from '../features/nutrition/chat/ChatPage'
+import { TrackingPage } from '../features/nutrition/tracking/TrackingPage'
+import { ShoppingPage } from '../features/nutrition/shopping/ShoppingPage'
 import { TrainerHome } from '../features/trainer/TrainerHome'
 import { ClientLayout } from './ClientLayout'
 import { TrainerLayout } from './TrainerLayout'
@@ -100,6 +102,8 @@ const nutritionRoute = {
     { path: 'perfil', element: <NutritionProfilePage /> },
     { path: 'plan', element: <PlanPage /> },
     { path: 'nutri-ai', element: <ChatPage /> },
+    { path: 'seguimiento', element: <TrackingPage /> },
+    { path: 'compra', element: <ShoppingPage /> },
     ...NUTRITION_SECTIONS.filter((s) => !s.ready && s.path !== '').map((s) => ({ path: s.path, element: <NutritionSectionPage path={s.path} /> })),
   ],
 }

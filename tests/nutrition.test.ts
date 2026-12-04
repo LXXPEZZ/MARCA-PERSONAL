@@ -5,6 +5,8 @@ import { FOODS, foodById } from '../src/lib/nutrition/foods'
 import { EU_ALLERGENS } from '../src/lib/nutrition/options'
 import { blockedInPlan, dayMacros, emptyWeek, itemMacros, roundGrams, swapOptions } from '../src/lib/nutrition/plan'
 import { buildPlanPrompt, mealFromAi, planFromAi } from '../src/lib/nutrition/aiPlan'
+import { average, daysAgo, emptyLog, isEmptyLog, lastDays, roundWater, weekTrend, type LogFields } from '../src/lib/nutrition/tracking'
+import { customItem, groupItems, listAsText, listFromPlan, totalsFromPlan } from '../src/lib/nutrition/shopping'
 import { applyProposal, buildChatPrompt, chatFromAi, newMessage, restrictedMentions } from '../src/lib/nutrition/aiChat'
 import { computeTargets, dayTypeOn, energyPlanFor, leanMassFrom, type TargetInput } from '../src/lib/nutrition/targets'
 
@@ -258,5 +260,54 @@ describe('Nutri AI: plan', () => {
       expect(restrictedMentions('Un vaso de leche y queso fresco.', lactose)).toEqual(['leche', 'queso'])
       expect(restrictedMentions('Lo que quieras.', { health: null, dislikes: [] })).toEqual([])
     })
+  })
+})
+
+describe('Mi seguimiento', () => {
+  const today = new Date(2026, 11, 14, 10) // lunes 14/12/2026
+  const log = (date: string, patch: Partial<LogFields> = {}): LogFields => ({ ...emptyLog(date), ...patch })
+
+  it('fechas, medias y tendencia de la semana', () => {
+    expect(daysAgo(0, today)).toBe('2026-12-14')
+    expect(daysAgo(14, today)).toBe('2026-11-30')
+    const logs = [
+      log('2026-12-14', { adherence: 100, waterLiters: 2.5, hunger: 3 }),
+      log('2026-12-12', { adherence: 50, waterLiters: 1.5 }),
+      log('2026-12-05', { adherence: 25, waterLiters: 1 }),
+    ]
+    expect(average(logs, 'adherence')).toBeCloseTo(58.33, 1)
+    expect(average(logs, 'satiety')).toBeNull()
+    const days = lastDays(logs, 14, today)
+    expect(days).toHaveLength(14)
+    expect(days[13]).toEqual({ date: '2026-12-14', log: logs[0] })
+    expect(days[0].date).toBe('2026-12-01')
+    expect(weekTrend(logs, 'adherence', today)).toEqual({ now: 75, before: 25 })
+    expect(roundWater(1.37)).toBe(1.25)
+    expect(roundWater(12)).toBe(10)
+    expect(isEmptyLog(log('2026-12-14', { notes: '  ' }))).toBe(true)
+    expect(isEmptyLog(log('2026-12-14', { adherence: 0 }))).toBe(false)
+  })
+})
+
+describe('lista de la compra', () => {
+  it('suma el plan por alimento y días, con raciones, y conserva lo añadido a mano', () => {
+    const week = emptyWeek(2)
+    week[0].meals[0].items = [{ food: 'huevo', grams: 120 }, { food: 'copos_avena', grams: 60 }]
+    week[1].meals[1].items = [{ food: 'huevo', grams: 120 }, { food: 'arroz_blanco', grams: 900 }]
+    week[2].meals[1].items = [{ food: 'arroz_blanco', grams: 300 }]
+    expect(totalsFromPlan(week, [0, 1]).get('huevo')).toBe(240)
+    const prev = [customItem('Papel de cocina', '2 rollos'), { ...customItem('x', ''), food: 'huevo', checked: true }]
+    const list = listFromPlan(week, [0, 1, 2], prev)
+    const egg = list.find((i) => i.food === 'huevo')!
+    expect(egg.qty).toBe('240 g (≈ 5 huevos)')
+    expect(egg.checked).toBe(true) // ya lo había marcado
+    expect(list.find((i) => i.food === 'arroz_blanco')!.qty).toMatch(/^1,2 kg/)
+    expect(list.filter((i) => i.food == null).map((i) => i.name)).toEqual(['Papel de cocina'])
+    const groups = groupItems(list)
+    expect(groups[0].category).not.toBe('other')
+    expect(groups[groups.length - 1].label).toBe('Otros')
+    const text = listAsText(list)
+    expect(text).toContain('- Papel de cocina: 2 rollos')
+    expect(text).not.toContain('Huevo') // marcado = ya comprado
   })
 })

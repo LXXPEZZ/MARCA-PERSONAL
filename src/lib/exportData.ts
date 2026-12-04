@@ -15,6 +15,23 @@ async function collect(db: Firestore, name: string, field: string, value: string
   return snap.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) }))
 }
 
+/** Los datos de ALM Nutrition de la propia persona (uno por colección, más los días de Mi seguimiento). */
+const NUTRITION_DOCS = ['nutritionConsents', 'nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionPlans', 'nutritionShares', 'nutritionChats', 'shoppingLists', 'aiUsage']
+
+export async function exportOwnNutrition(db: Firestore, uid: string): Promise<Record<string, Record<string, unknown>[]>> {
+  const [docs, logs] = await Promise.all([
+    Promise.all(NUTRITION_DOCS.map((c) => getDoc(doc(db, c, uid)))),
+    getDocs(collection(db, 'nutritionLogs', uid, 'days')),
+  ])
+  const out: Record<string, Record<string, unknown>[]> = {}
+  NUTRITION_DOCS.forEach((c, i) => {
+    const snap = docs[i]
+    out[c] = snap.exists() ? [{ id: snap.id, ...(toPlain(snap.data()) as Record<string, unknown>) }] : []
+  })
+  out.nutritionLogs = logs.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) }))
+  return out
+}
+
 export interface ExportFile {
   app: 'ALM Performance'
   formatVersion: 1
@@ -52,7 +69,11 @@ export async function exportTrainerData(db: Firestore, trainerId: string, indepe
     Promise.all(clients.map((c) => getDoc(doc(db, col, c.id)).catch(() => null))).then((snaps) =>
       snaps.filter((snap) => snap?.exists()).map((snap) => ({ id: snap!.id, ...(toPlain(snap!.data()) as Record<string, unknown>) })),
     )
-  const [clientPrivate, clientProfiles] = independent ? [[], []] : await Promise.all([one('clientPrivate'), one('clientProfiles')])
+  const [[clientPrivate, clientProfiles], nutrition] = await Promise.all([
+    independent ? Promise.resolve([[], []]) : Promise.all([one('clientPrivate'), one('clientProfiles')]),
+    // Su propia nutrición (no la de sus clientes, que es de ellos).
+    exportOwnNutrition(db, trainerId),
+  ])
   return {
     app: 'ALM Performance',
     formatVersion: 1,
@@ -74,6 +95,7 @@ export async function exportTrainerData(db: Firestore, trainerId: string, indepe
       velocityTests,
       performanceTests,
       goals,
+      ...nutrition,
     },
   }
 }
@@ -96,6 +118,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
       snap.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) })),
     ),
   ])
+  const nutrition = await exportOwnNutrition(db, clientId)
   const one = (s: typeof user) => (s.exists() ? [{ id: s.id, ...(toPlain(s.data()) as Record<string, unknown>) }] : [])
   return {
     app: 'ALM Performance',
@@ -115,6 +138,7 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
       velocityTests,
       performanceTests,
       goals,
+      ...nutrition,
     },
   }
 }
