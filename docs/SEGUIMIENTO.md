@@ -313,3 +313,26 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   datos» y la copia del entrenador incluyen ahora toda su nutrición; borrar los datos de nutrición borra también el
   seguimiento y la lista; política de privacidad actualizada. Todos los apartados de ALM Nutrition funcionan.
 - 105 pruebas OK (2 de cálculo nuevas y 2 de reglas). Capturas con días y pesos de prueba en el emulador.
+
+## 04/12/2026 · Calendario y Rendimiento en rojo
+
+- **Rendimiento en rojo músculo**: clase `.theme-performance` (texto #F04A4F, rellenos #D62839 con texto blanco, contraste
+  AA) solo en la sección Rendimiento y en la pestaña Rendimiento de Progreso. El resto sigue en cobalto y Nutrición en lima.
+- **Calendario** (`src/features/calendar/`, `src/lib/calendar.ts`), en el menú del cliente y del independiente, y desde la
+  ficha del cliente para el entrenador (solo lectura). Mes de lunes a domingo con el tipo de día, entrenos terminados
+  (`sessions`), competiciones y la semana de la rutina activa que toca (por su fecha de inicio). Al elegir un día: rutina de
+  esa semana, entrenos hechos y competición. Se añaden y quitan competiciones y se cambia la semana tipo; lista de próximas.
+- **Sin duplicar**: semana tipo y competiciones siguen en `activityCalendars/{uid}`, las mismas que usa Nutrición.
+- **Cambio de permisos (pendiente de confirmar por Aaron)**: el calendario ya no necesita el consentimiento de Nutrición, no
+  se borra al retirarlo, y el entrenador de un cliente activo lo ve en solo lectura. Política de privacidad actualizada.
+  Si en el cuestionario dijo que no compite pero apunta competiciones en el calendario, se conservan.
+- 108 pruebas OK (2 de calendario y 1 de reglas nuevas; 2 de reglas ajustadas al cambio de permisos).
+- **Entrenos con el equipo**: en la semana tipo cada día de entreno puede marcarse «Con el equipo» (`week[i].team`); sale
+  cada semana en el calendario con su icono (salvo si ese día hay competición) y el entrenador lo ve en la semana tipo.
+- **Importar partidos** (`src/lib/calendarImport.ts`): desde un archivo .ics o pegando una lista copiada de la web de la
+  federación (fecha, hora opcional y nombre por línea). Todo en el navegador, sin servidor. Solo añade partidos futuros, no
+  pisa días que ya tenían competición y respeta el tope. Las competiciones guardan la hora (`time` HH:MM) si se conoce.
+- **FCF y federaciones**: no tienen un servicio público para leer su calendario; conectarse solo exigiría un servidor que
+  copie su web (Cloud Functions, plan Blaze) y se rompería al cambiar su web. Por eso se importa a mano.
+- Tope de competiciones subido de 30 a 60 (una temporada entera de liga), también en las reglas.
+- 112 pruebas OK (4 de importación y equipo, 1 de reglas ampliada).

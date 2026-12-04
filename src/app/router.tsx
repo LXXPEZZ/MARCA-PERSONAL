@@ -13,6 +13,7 @@ import { EnterInviteCode } from '../features/auth/RegisterPage'
 import { IntakeOnboarding } from '../features/client/IntakeOnboarding'
 import { IndependentProfile } from '../features/independent/IndependentProfile'
 import { PerformancePage } from '../features/performance/PerformancePage'
+import { CalendarPage, ClientCalendarPage } from '../features/calendar/CalendarPage'
 import { ProgressPage } from '../features/progress/ProgressPage'
 import { IndependentLayout } from './IndependentLayout'
 import { ClientHome } from '../features/client/ClientHome'
@@ -123,6 +124,7 @@ export const router = createBrowserRouter([
       { path: 'clientes', element: <ClientsPage /> },
       { path: 'clientes/:clientId', element: <ClientDetailPage /> },
       { path: 'clientes/:clientId/progreso', element: <ClientProgressRedirect /> },
+      { path: 'clientes/:clientId/calendario', element: <ClientCalendarPage /> },
       { path: 'progreso', element: <ProgressPage /> },
       { path: 'ejercicios', element: <LibraryPage /> },
       { path: 'rutinas', element: <ProgramsPage /> },
@@ -138,6 +140,7 @@ export const router = createBrowserRouter([
       { index: true, element: <ClientHome /> },
       { path: 'perfil', element: <ClientProfile /> },
       { path: 'progreso', element: <ProgressPage /> },
+      { path: 'calendario', element: <CalendarPage /> },
       { path: 'rendimiento', element: <PerformancePage /> },
       nutritionRoute,
       { path: 'entrenar/:sessionId', element: <WorkoutPage /> },
@@ -152,6 +155,7 @@ export const router = createBrowserRouter([
       { path: 'rutinas/:programId', element: <ProgramEditRoute /> },
       { path: 'ejercicios', element: <LibraryPage /> },
       { path: 'progreso', element: <ProgressPage /> },
+      { path: 'calendario', element: <CalendarPage /> },
       { path: 'rendimiento', element: <PerformancePage /> },
       nutritionRoute,
       { path: 'perfil', element: <IndependentProfile /> },

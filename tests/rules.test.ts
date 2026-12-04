@@ -47,6 +47,7 @@ import { emptyWeek, savePlan } from '../src/lib/nutrition/plan'
 import { setAiConsent, takeAiUsage } from '../src/lib/nutrition/aiPlan'
 import { newMessage, saveChat } from '../src/lib/nutrition/aiChat'
 import { emptyLog, saveLog } from '../src/lib/nutrition/tracking'
+import { EMPTY_TEMPLATE, saveCalendar, toISO as toISODate } from '../src/lib/calendar'
 import { listFromPlan, saveShoppingList } from '../src/lib/nutrition/shopping'
 
 let env: RulesTestEnvironment
@@ -1347,7 +1348,10 @@ describe('ALM Nutrition: consentimiento y cuestionario', () => {
     // Su entrenador no ve su cuestionario, sus alergias ni su semana sin permiso expreso.
     await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
     await assertFails(getDoc(doc(db(TRAINER), 'nutritionHealth', 'nico')))
-    await assertFails(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
+    // El calendario (semana tipo y competiciones) sí lo ve su entrenador, en solo lectura; otro entrenador no.
+    await assertSucceeds(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'activityCalendars', 'nico')))
+    await assertFails(setDoc(doc(db(TRAINER), 'activityCalendars', 'nico'), { week: [], competitions: [], updatedAt: serverTimestamp() }))
     // Ni puede escribirlos.
     await assertFails(setDoc(doc(db(TRAINER), 'nutritionHealth', 'nico'), { allergies: [], intolerances: [], restrictions: [], restrictionNotes: '', excluded: [], usesSupplements: null, supplements: [], clinical: null, updatedAt: serverTimestamp() }))
   })
@@ -1477,15 +1481,17 @@ describe('ALM Nutrition: compartir con el entrenador y borrar', () => {
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'nutritionProfiles', 'nico')))
   })
 
-  it('retirar el consentimiento borra todo lo de nutrición, pero no las medidas', async () => {
+  it('retirar el consentimiento borra todo lo de nutrición, pero no las medidas ni el calendario', async () => {
     const nico = await clientWithNutrition('nico')
     const owner: NutritionOwner = { uid: 'nico', role: 'client', coachId: TRAINER, intake: (await getDoc(doc(nico, 'clientProfiles', 'nico'))).data() as never, client: null }
     const f = { ...formFromDocs(owner, null, null, null, NOBODY), birthDate: '1998-04-02', heightCm: '180', weightKg: '76', goals: ['performance'] } as QuestionnaireForm
     await saveQuestionnaireStep(nico, owner, 0, f, null, NOBODY, false)
     await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true, plan: false, log: false })
     await assertSucceeds(deleteNutritionData(nico, 'nico'))
-    for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionShares', 'nutritionConsents'])
+    for (const c of ['nutritionProfiles', 'nutritionHealth', 'nutritionShares', 'nutritionConsents'])
       expect((await getDoc(doc(nico, c, 'nico'))).exists()).toBe(false)
+    // El calendario es del resto de la app: se queda.
+    expect((await getDoc(doc(nico, 'activityCalendars', 'nico'))).exists()).toBe(true)
     expect((await getDocs(query(collection(nico, 'bodyMeasurements'), where('clientId', '==', 'nico')))).size).toBe(1)
     // El entrenador ya no ve nada y sin consentimiento no se puede volver a guardar.
     await assertFails(getDoc(doc(db(TRAINER), 'nutritionProfiles', 'nico')))
@@ -1667,5 +1673,28 @@ describe('ALM Nutrition: seguimiento y lista de la compra', () => {
     await assertSucceeds(deleteNutritionData(nico, 'nico'))
     expect((await getDocs(collection(nico, 'nutritionLogs', 'nico', 'days'))).size).toBe(0)
     expect((await getDoc(doc(nico, 'shoppingLists', 'nico'))).exists()).toBe(false)
+  })
+})
+
+describe('Calendario', () => {
+  it('se guarda sin el permiso de Nutrición; lo ve su entrenador (cliente activo) en solo lectura', async () => {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const nico = db('nico', 'nico@test.com')
+    const week = EMPTY_TEMPLATE.map((d, i) => (i === 2 ? { type: 'intense' as const, time: 'evening' as const } : d))
+    await assertSucceeds(saveCalendar(nico, 'nico', week, [{ date: '2026-12-12', name: 'Liga', kind: 'match' }]))
+    await assertSucceeds(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'activityCalendars', 'nico')))
+    await assertFails(saveCalendar(db(TRAINER), 'nico', week, []))
+    await assertFails(saveCalendar(db('ana', 'ana@test.com'), 'nico', week, []))
+    // Entrenos con el equipo, partidos con hora y hasta 60 competiciones (una temporada de liga entera).
+    const teamWeek = week.map((d, i) => (i === 2 ? { ...d, team: true } : d))
+    const season = Array.from({ length: 60 }, (_, i) => ({ date: toISODate(new Date(2027, 0, 1 + i * 3)), name: `J${i + 1}`, kind: 'match' as const, time: '17:00' }))
+    await assertSucceeds(saveCalendar(nico, 'nico', teamWeek, season))
+    await assertFails(setDoc(doc(nico, 'activityCalendars', 'nico'), { week: teamWeek, competitions: [...season, season[0]], updatedAt: serverTimestamp() }))
+    // Cliente desactivado: su entrenador deja de verlo y él no puede cambiarlo.
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'disabled', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    await assertFails(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
+    await assertFails(saveCalendar(nico, 'nico', week, []))
   })
 })

@@ -1048,15 +1048,23 @@ service cloud.firestore {
     }
 
     // Semana tipo y competiciones. Hoy la usa nutrición; será la base del Calendario.
+    function calendarCoach(ownerId) {
+      return isTrainer()
+        && exists(docPath('clients', ownerId))
+        && get(docPath('clients', ownerId)).data.trainerId == uid()
+        && get(docPath('clients', ownerId)).data.status == 'active';
+    }
+
+    // Calendario (semana tipo y competiciones). Es de la app, no solo de Nutrición: no necesita su permiso.
+    // Lo ve su dueño y, en solo lectura, el entrenador de un cliente activo (o con el perfil nutricional compartido).
     match /activityCalendars/{ownerId} {
-      allow get: if signedIn() && (ownerId == uid() || nutritionSharedWithMe(ownerId, 'profile'));
+      allow get: if signedIn() && (ownerId == uid() || calendarCoach(ownerId) || nutritionSharedWithMe(ownerId, 'profile'));
       allow list: if false;
       allow create, update: if nutritionUser(ownerId)
-        && hasNutritionConsent()
         && request.resource.data.keys().hasOnly(['week', 'competitions', 'updatedAt'])
         && request.resource.data.keys().hasAll(['week', 'competitions', 'updatedAt'])
         && request.resource.data.week is list && request.resource.data.week.size() == 7
-        && isList(request.resource.data.competitions, 30)
+        && isList(request.resource.data.competitions, 60)
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && ownerId == uid();
     }

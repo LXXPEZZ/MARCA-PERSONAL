@@ -20,7 +20,7 @@ export function PerformancePage() {
   if (state.status === 'trainer') return <TrainerPerformance uid={state.user.uid} name={state.profile.displayName} />
   if (state.status === 'client')
     return (
-      <div className="flex flex-col gap-6">
+      <div className="theme-performance flex flex-col gap-6">
         <Header subtitle="Registra tus pruebas y mira cómo evolucionas. Tu entrenador ve tus resultados." />
         <AthletePerformance
           athleteId={state.user.uid}
@@ -33,7 +33,7 @@ export function PerformancePage() {
     )
   if (state.status === 'independent')
     return (
-      <div className="flex flex-col gap-6">
+      <div className="theme-performance flex flex-col gap-6">
         <Header subtitle="Registra tus pruebas y mira cómo evolucionas. Tus resultados solo los ves tú." />
         <AthletePerformance athleteId={state.user.uid} trainerId={state.user.uid} viewerId={state.user.uid} camera="self" athleteName={state.profile.displayName} />
       </div>
@@ -49,7 +49,7 @@ function TrainerPerformance({ uid, name }: { uid: string; name: string }) {
   const client = linked.find((c) => c.id === selected)
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="theme-performance flex flex-col gap-6">
       <Header subtitle="Evalúa a tus clientes vinculados o registra tus propias pruebas. Cada persona tiene sus datos por separado." />
       <Select
         label="De quién"
