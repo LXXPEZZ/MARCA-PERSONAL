@@ -295,3 +295,21 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - La IA tiene un tope de espera de 90 s con mensaje claro (antes podía quedarse esperando si App Check no cargaba).
 - 101 pruebas OK (3 nuevas de chat en `tests/nutrition.test.ts`, 1 de reglas del chat). Capturas con una conversación
   de prueba escrita a mano y marcada «[PRUEBA]» (en el emulador no hay IA).
+
+## 04/12/2026 · ALM Nutrition, partes 6, 7 y 8 (seguimiento, lista de la compra e integración)
+
+- **Mi seguimiento** (`tracking/TrackingPage.tsx`, `src/lib/nutrition/tracking.ts`): un documento por día en
+  `nutritionLogs/{uid}/days/{AAAA-MM-DD}` con cumplimiento del plan (0/25/50/75/100 %), agua (vasos de 250 ml, con el
+  objetivo orientativo del tipo de día), hambre, saciedad y digestión (1-5) y notas. Se guarda solo. Se puede ir a días
+  anteriores (hasta 60). Resumen de 7 días con tendencia frente a la semana anterior y barras de 14 días.
+- **Peso sin duplicar**: se lee de `bodyMeasurements` y «Apuntar» crea una medida ahí (la misma que ve Progreso). Gráfica
+  de 6 meses con el peso objetivo del cuestionario.
+- **Lista de la compra** (`shopping/ShoppingPage.tsx`, `shopping.ts`, `shoppingLists/{uid}`): suma los gramos del plan en
+  los días elegidos (toda la semana, de hoy al domingo o a mano), con raciones caseras («≈ 5 huevos»), agrupada por
+  secciones del súper. Marcar, editar, quitar, añadir a mano, quitar lo comprado, compartir/copiar como texto. Al rehacerla
+  se conservan lo añadido a mano y lo ya marcado. Solo la ve su dueño.
+- **Integración**: «Hoy» muestra el registro del día (agua y cumplimiento) y accesos a Seguimiento y Nutri AI; cuarto
+  interruptor para compartir «Mi seguimiento» con el entrenador, que ve el resumen en la ficha del cliente; «Descargar mis
+  datos» y la copia del entrenador incluyen ahora toda su nutrición; borrar los datos de nutrición borra también el
+  seguimiento y la lista; política de privacidad actualizada. Todos los apartados de ALM Nutrition funcionan.
+- 105 pruebas OK (2 de cálculo nuevas y 2 de reglas). Capturas con días y pesos de prueba en el emulador.

@@ -33,7 +33,7 @@ export function ExportCard({ scope, uid }: { scope: 'trainer' | 'client' | 'inde
         <p className="mt-1 text-sm text-muted">
           {scope === 'trainer'
             ? 'Descarga en un archivo todos tus clientes, ejercicios y entrenamientos. Hazlo de vez en cuando: el plan gratuito de Firebase no hace copias automáticas.'
-            : 'Descarga en un archivo todo lo que la app guarda sobre ti: tu ficha, tus ejercicios y tus entrenamientos.'}
+            : 'Descarga en un archivo todo lo que la app guarda sobre ti: tu ficha, tus ejercicios, tus entrenamientos y tu nutrición.'}
         </p>
       </div>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}

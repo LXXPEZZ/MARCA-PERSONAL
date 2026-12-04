@@ -45,7 +45,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     title: 'Mi seguimiento',
     description: 'Peso, cumplimiento, agua, hambre, saciedad y digestión, con gráficas.',
     icon: 'chart',
-    ready: false,
+    ready: true,
   },
   {
     path: 'compra',
@@ -53,7 +53,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     title: 'Lista de la compra',
     description: 'Se crea sola con tu plan, agrupada por categorías. Marca, edita o añade productos.',
     icon: 'cart',
-    ready: false,
+    ready: true,
   },
   {
     path: 'perfil',

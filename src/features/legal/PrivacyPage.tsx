@@ -67,7 +67,7 @@ export function PrivacyPage() {
         <p>
           Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, semana de entrenos y
           competiciones, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una
-          patología relacionada con la alimentación, y tu plan de comidas. Algunas restricciones pueden revelar creencias religiosas.
+          patología relacionada con la alimentación, tu plan de comidas, tu seguimiento diario (cumplimiento, agua, hambre, saciedad, digestión y notas) y tu lista de la compra. Tu peso se guarda una sola vez, en tus medidas de Progreso. Algunas restricciones pueden revelar creencias religiosas.
         </p>
         <p>
           Solo se usan para orientarte sobre tu alimentación deportiva y con tu consentimiento explícito (art. 9.2.a RGPD), que se pide aparte

@@ -1,7 +1,8 @@
-import { doc, onSnapshot } from 'firebase/firestore'
+import { collection, doc, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { db } from '../../lib/firebase'
 import type { NutritionPlanDoc } from '../../lib/nutrition/plan'
+import { LOG_LIMITS, daysAgo, type NutritionLogDoc } from '../../lib/nutrition/tracking'
 import type { NutritionOwner } from '../../lib/nutrition/profile'
 import type { ActivityCalendarDoc, NutritionConsentDoc, NutritionHealthDoc, NutritionProfileDoc } from '../../lib/nutrition/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -55,4 +56,20 @@ export function useNutritionData(uid: string) {
     loading: parts.some((p) => p.loading),
     error: parts.some((p) => p.error),
   }
+}
+
+/** Registros de Mi seguimiento de los últimos 60 días, del más antiguo al más reciente. */
+export function useNutritionLogs(uid: string, enabled = true): Loadable<NutritionLogDoc[]> {
+  const [state, setState] = useState<Loadable<NutritionLogDoc[]> & { key: string }>({ key: '', data: [], loading: true, error: false })
+  useEffect(() => {
+    if (!enabled) return
+    const q = query(collection(db, 'nutritionLogs', uid, 'days'), where('date', '>=', daysAgo(LOG_LIMITS.days)), orderBy('date'))
+    return onSnapshot(
+      q,
+      (snap) => setState({ key: uid, data: snap.docs.map((d) => d.data() as NutritionLogDoc), loading: false, error: false }),
+      () => setState({ key: uid, data: [], loading: false, error: true }),
+    )
+  }, [uid, enabled])
+  if (!enabled) return { data: [], loading: false, error: false }
+  return state.key === uid ? state : { data: [], loading: true, error: false }
 }
