@@ -14,6 +14,9 @@ import { app, usingEmulators } from './firebase'
 /** Modelo rápido y sin facturación de la Gemini Developer API. */
 export const AI_MODEL = 'gemini-3.5-flash-lite'
 
+/** Tiempo máximo de espera de una respuesta. */
+const AI_TIMEOUT_MS = 90_000
+
 const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
 
 /** ¿Está la IA configurada en esta versión de la app? (En el emulador local no lo está.) */
@@ -38,11 +41,20 @@ export class AiUnavailableError extends Error {}
 export async function generateJson<T>(prompt: string, buildSchema: (s: typeof import('firebase/ai').Schema) => ObjectSchema, maxOutputTokens: number): Promise<T> {
   if (!aiConfigured()) throw new AiUnavailableError('Nutri AI no está disponible en esta versión de la app.')
   const ai = await loadAi()
-  const model: GenerativeModel = ai.getGenerativeModel(ai.getAI(app, { backend: new ai.GoogleAIBackend() }), {
-    model: AI_MODEL,
-    generationConfig: { responseMimeType: 'application/json', responseSchema: buildSchema(ai.Schema), temperature: 0.7, maxOutputTokens },
+  const model: GenerativeModel = ai.getGenerativeModel(
+    ai.getAI(app, { backend: new ai.GoogleAIBackend() }),
+    {
+      model: AI_MODEL,
+      generationConfig: { responseMimeType: 'application/json', responseSchema: buildSchema(ai.Schema), temperature: 0.7, maxOutputTokens },
+    },
+    { timeout: AI_TIMEOUT_MS },
+  )
+  // Tope total (incluye App Check): si algo se queda colgado, la persona recibe un mensaje en vez de esperar sin fin.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('La IA está tardando demasiado. Vuelve a intentarlo en unos minutos.')), AI_TIMEOUT_MS)
   })
-  const result = await model.generateContent(prompt)
+  const result = await Promise.race([model.generateContent(prompt), tooLong]).finally(() => clearTimeout(timer))
   const text = result.response.text()
   try {
     return JSON.parse(text) as T

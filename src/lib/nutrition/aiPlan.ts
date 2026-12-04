@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, setDoc, type Firestore } from 'firebase/firestore'
+import { doc, getDoc, serverTimestamp, setDoc, writeBatch, type Firestore } from 'firebase/firestore'
 import type { Schema } from 'firebase/ai'
 import { allowedFoods, type DietRules } from './diet'
 import { foodById, type Food } from './foods'
@@ -16,24 +16,28 @@ import type { DayType, NutritionConsentDoc, NutritionProfileDoc } from './types'
  * la lista. Aun así, la app vuelve a comprobar cada alimento al recibir la respuesta y antes de guardar.
  */
 
-export const AI_CONSENT_VERSION = 'nutri-ai-v1'
+/** v2 (04/12/2026): añade el chat, que envía también lo que escribe la persona y su plan actual. */
+export const AI_CONSENT_VERSION = 'nutri-ai-v2'
 
 /** Tope diario por persona (lo aplica la app; Firebase limita además por minuto y por proyecto). */
-export const AI_DAILY_LIMITS = { plans: 3, meals: 10 }
+export const AI_DAILY_LIMITS = { plans: 3, meals: 10, chats: 20 }
 
 export function hasAiConsent(c: NutritionConsentDoc | null | undefined): boolean {
   return !!c?.aiAt && c.aiVersion === AI_CONSENT_VERSION
 }
 
-/** Da o retira el consentimiento de Nutri AI sin tocar el de datos de salud. */
+/** Da o retira el consentimiento de Nutri AI sin tocar el de datos de salud. Al retirarlo se borra la conversación. */
 export function setAiConsent(db: Firestore, uid: string, existing: NutritionConsentDoc, give: boolean) {
-  return setDoc(doc(db, 'nutritionConsents', uid), {
+  const batch = writeBatch(db)
+  batch.set(doc(db, 'nutritionConsents', uid), {
     healthDataAt: existing.healthDataAt,
     healthDataVersion: existing.healthDataVersion,
     aiAt: give ? serverTimestamp() : null,
     aiVersion: give ? AI_CONSENT_VERSION : '',
     updatedAt: serverTimestamp(),
   })
+  if (!give) batch.delete(doc(db, 'nutritionChats', uid))
+  return batch.commit()
 }
 
 export interface PlanPromptInput {
@@ -50,9 +54,9 @@ const ORG_TEXT: Record<string, Record<string, string>> = {
   eatsOut: { rarely: 'casi nunca', sometimes: 'a veces', often: 'a menudo', daily: 'a diario' },
 }
 
-export function buildPlanPrompt(input: PlanPromptInput): { prompt: string; allowed: Food[] } {
-  const { profile, week, targets, mealNames, rules } = input
-  const allowed = allowedFoods(rules)
+/** Lo que la IA sabe de la persona (sin datos personales ni de salud). Lo usan el plan y el chat. */
+export function profileContextLines(input: Omit<PlanPromptInput, 'rules'>): string[] {
+  const { profile, week, targets, mealNames } = input
   const days = week
     .map((d, i) => {
       const t = targets?.[d.type]
@@ -61,12 +65,10 @@ export function buildPlanPrompt(input: PlanPromptInput): { prompt: string; allow
     })
     .join('\n')
   const o = profile.organization
-  const lines = [
-    'Eres un dietista deportivo. Diseña una semana de comidas (lunes a domingo) para una persona que entrena.',
-    '',
+  return [
     `Objetivos: ${profile.goals.map((g) => label(GOAL_OPTIONS, g).toLowerCase()).join(', ') || 'rendimiento'}.`,
     `Comidas de cada día, en este orden: ${mealNames.join(', ')}.`,
-    'Objetivo orientativo de cada día (ya calculado; acércate a él, sin superarlo en más de un 10 %):',
+    'Objetivo orientativo de cada día (ya calculado por la app):',
     days,
     profile.activity.trainingTime ? `Suele entrenar por la ${{ morning: 'mañana', midday: 'mediodía', afternoon: 'tarde', evening: 'noche', varies: 'variable' }[profile.activity.trainingTime]}.` : '',
     profile.food.preferences.length ? `Preferencias: ${profile.food.preferences.map((p) => label(PREFERENCE_OPTIONS, p)).join(', ')}.` : '',
@@ -76,8 +78,21 @@ export function buildPlanPrompt(input: PlanPromptInput): { prompt: string; allow
     o.portable ? 'Necesita comidas que se puedan llevar en táper.' : '',
     profile.food.favorites.length ? `Le gustan: ${profile.food.favorites.join(', ')}.` : '',
     profile.food.dislikes.length ? `No le gustan (evítalos): ${profile.food.dislikes.join(', ')}.` : '',
+  ].filter(Boolean)
+}
+
+/** Quita líneas vacías repetidas. */
+export const joinPrompt = (lines: string[]) => lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n')
+
+export function buildPlanPrompt(input: PlanPromptInput): { prompt: string; allowed: Food[] } {
+  const allowed = allowedFoods(input.rules)
+  const lines = [
+    'Eres un dietista deportivo. Diseña una semana de comidas (lunes a domingo) para una persona que entrena.',
+    '',
+    ...profileContextLines(input),
     '',
     'Reglas:',
+    '- Acércate al objetivo de cada día, sin superarlo en más de un 10 %.',
     '- Usa SOLO alimentos de la lista, por su id exacto, con la cantidad en gramos (en crudo cuando el nombre lo dice).',
     '- Más hidratos en días intensos y de competición; comidas ligeras y conocidas antes de competir.',
     '- Varía los platos durante la semana; cocina mediterránea y sencilla.',
@@ -87,7 +102,7 @@ export function buildPlanPrompt(input: PlanPromptInput): { prompt: string; allow
     'Alimentos permitidos (id: nombre):',
     ...allowed.map((f) => `${f.id}: ${f.name}`),
   ]
-  return { prompt: lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'), allowed }
+  return { prompt: joinPrompt(lines), allowed }
 }
 
 /** Forma de la respuesta que se pide a la IA. */
@@ -148,6 +163,8 @@ export interface AiUsageDoc {
   date: string
   plans: number
   meals: number
+  /** Mensajes al chat (los documentos anteriores al chat no lo tienen). */
+  chats?: number
 }
 
 /** Apunta un uso si queda cupo hoy. Devuelve false si ya no queda. */
@@ -155,14 +172,14 @@ export async function takeAiUsage(db: Firestore, uid: string, kind: keyof typeof
   const ref = doc(db, 'aiUsage', uid)
   const snap = await getDoc(ref)
   const cur = snap.data() as AiUsageDoc | undefined
-  const base: AiUsageDoc = cur && cur.date === today ? cur : { date: today, plans: 0, meals: 0 }
+  const base = cur && cur.date === today ? { date: cur.date, plans: cur.plans, meals: cur.meals, chats: cur.chats ?? 0 } : { date: today, plans: 0, meals: 0, chats: 0 }
   if (base[kind] >= AI_DAILY_LIMITS[kind]) return false
   await setDoc(ref, { ...base, [kind]: base[kind] + 1, updatedAt: serverTimestamp() })
   return true
 }
 
 export function usageLeft(usage: AiUsageDoc | null, kind: keyof typeof AI_DAILY_LIMITS, today: string): number {
-  const used = usage && usage.date === today ? usage[kind] : 0
+  const used = usage && usage.date === today ? (usage[kind] ?? 0) : 0
   return Math.max(0, AI_DAILY_LIMITS[kind] - used)
 }
 

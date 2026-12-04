@@ -5,6 +5,7 @@ import { FOODS, foodById } from '../src/lib/nutrition/foods'
 import { EU_ALLERGENS } from '../src/lib/nutrition/options'
 import { blockedInPlan, dayMacros, emptyWeek, itemMacros, roundGrams, swapOptions } from '../src/lib/nutrition/plan'
 import { buildPlanPrompt, mealFromAi, planFromAi } from '../src/lib/nutrition/aiPlan'
+import { applyProposal, buildChatPrompt, chatFromAi, newMessage, restrictedMentions } from '../src/lib/nutrition/aiChat'
 import { computeTargets, dayTypeOn, energyPlanFor, leanMassFrom, type TargetInput } from '../src/lib/nutrition/targets'
 
 const health = (patch: Partial<NonNullable<DietRules['health']>> = {}): DietRules['health'] => ({
@@ -210,5 +211,52 @@ describe('Nutri AI: plan', () => {
     expect(() => planFromAi({ days: [] }, ['Comida'], allowedIds, () => null)).toThrow(/incompleta/)
     expect(() => mealFromAi({ items: [{ food: 'x', grams: 10 }] }, 'Cena', allowedIds)).toThrow(/ningún alimento/)
     expect(mealFromAi({ dish: 'Ensalada', items: [{ food: 'manzana', grams: 151 }] }, 'Cena', allowedIds)).toEqual({ name: 'Cena', items: [{ food: 'manzana', grams: 150 }], notes: 'Ensalada' })
+  })
+
+  describe('chat', () => {
+    const plan = emptyWeek(3)
+    plan[1].meals[2].items = [{ food: 'merluza', grams: 150 }]
+    const rules: DietRules = { health: health({ allergies: [{ code: 'nuts', label: '', severity: 'severe' }], restrictions: ['vegetarian'] }), dislikes: [] }
+
+    it('el mensaje lleva plan, conversación y pregunta, pero ningún dato de salud ni alimento prohibido', () => {
+      const history = [newMessage('user', '¿Qué desayuno?'), newMessage('ai', 'Avena con fruta.')]
+      const { prompt, allowed } = buildChatPrompt({
+        profile, week, targets, mealNames: ['Desayuno', 'Comida', 'Cena'], rules, plan, today: 1, competitionNote: 'Compite dentro de 4 días (sábado).', history, question: '¿Y para cenar?',
+      })
+      expect(prompt).toContain('Martes (día 1): [0] Desayuno: vacía | [1] Comida: vacía | [2] Cena: Merluza o pescadilla (en crudo) 150 g')
+      expect(prompt).toContain('Persona: ¿Qué desayuno?\nNutri AI: Avena con fruta.\nPersona: ¿Y para cenar?')
+      expect(prompt).toContain('Hoy es martes.')
+      expect(prompt).toContain('No diagnosticas')
+      expect(prompt).not.toMatch(/vegetarian|frutos de cáscara|alergia a/i)
+      expect(allowed.some((f) => f.allergens.includes('nuts') || f.tags.includes('meat') || f.tags.includes('fish'))).toBe(false)
+      const noPlan = buildChatPrompt({ profile, week, targets, mealNames: ['Desayuno'], rules, plan: null, today: 0, competitionNote: '', history: [], question: 'Hola' })
+      expect(noPlan.prompt).toContain('no propongas cambios')
+    })
+
+    it('el cambio propuesto se comprueba y solo se aplica a una comida que existe', () => {
+      const allowedIds = new Set(['huevo', 'patata', 'tomate'])
+      const res = { reply: ' Te propongo una tortilla. ', change: { day: 1, meal: 2, dish: 'Tortilla de patata', notes: 'Al horno', items: [{ food: 'huevo', grams: 120 }, { food: 'patata', grams: 201 }, { food: 'merluza', grams: 100 }] } }
+      const { text, proposal } = chatFromAi(res, plan, allowedIds)
+      expect(text).toBe('Te propongo una tortilla.')
+      expect(proposal).toEqual({ day: 1, meal: 2, mealName: 'Cena', items: [{ food: 'huevo', grams: 120 }, { food: 'patata', grams: 200 }], notes: 'Tortilla de patata. Al horno' })
+      const next = applyProposal(plan, proposal!)!
+      expect(next[1].meals[2].items).toHaveLength(2)
+      expect(next[1].meals[0]).toEqual(plan[1].meals[0])
+      expect(plan[1].meals[2].items[0].food).toBe('merluza') // el original no cambia
+      expect(chatFromAi({ reply: 'Hola', change: { day: 9, meal: 0, items: [{ food: 'huevo', grams: 50 }] } }, plan, allowedIds).proposal).toBeNull()
+      expect(chatFromAi({ reply: 'Hola', change: { day: 0, meal: 0, items: [] } }, plan, allowedIds).proposal).toBeNull()
+      expect(chatFromAi({ reply: 'Hola', change: { day: 0, meal: 0, items: [{ food: 'huevo', grams: 50 }] } }, null, allowedIds).proposal).toBeNull()
+      expect(() => chatFromAi({ reply: '  ' }, plan, allowedIds)).toThrow(/vacía/)
+      expect(applyProposal(emptyWeek(1), proposal!)).toBeNull()
+    })
+
+    it('avisa si la respuesta menciona algo que no encaja con el perfil, sin falsos avisos', () => {
+      expect(restrictedMentions('Un puñado de almendras y yogur con nueces.', rules)).toEqual(expect.arrayContaining(['almendras', 'nueces']))
+      expect(restrictedMentions('Cena pollo a la plancha con aceite de oliva.', rules)).toEqual(['pollo'])
+      expect(restrictedMentions('Avena con plátano y aceite de oliva.', rules)).toEqual([])
+      const lactose: DietRules = { health: health({ intolerances: [{ code: 'lactose', label: '' }] }), dislikes: [] }
+      expect(restrictedMentions('Un vaso de leche y queso fresco.', lactose)).toEqual(['leche', 'queso'])
+      expect(restrictedMentions('Lo que quieras.', { health: null, dislikes: [] })).toEqual([])
+    })
   })
 })

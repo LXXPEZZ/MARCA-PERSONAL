@@ -38,10 +38,17 @@ export function AiConsentBox({ uid, consent }: { uid: string; consent: Nutrition
           Nutri AI usa Gemini, de Google, a través de Firebase. Se le envía: tus objetivos, el tipo de cada día con tus calorías y macros
           estimados, tus comidas, preferencias y organización, lo que te gusta y no, y la lista de alimentos que puedes tomar.
         </li>
-        <li>No se envían tu nombre, email, edad, peso, alergias, intolerancias ni patologías: los alimentos que no puedes tomar ya no están en la lista.</li>
+        <li>En el chat se envían además tu plan actual, los últimos mensajes de la conversación y lo que escribas.</li>
+        <li>
+          No se envían tu nombre, email, edad, peso, alergias, intolerancias ni patologías: los alimentos que no puedes tomar ya no están en la
+          lista. No escribas datos de salud en el chat: lo que escribas sí se envía.
+        </li>
         <li>Se usa el nivel gratuito de Gemini, en el que Google puede usar el contenido para mejorar sus productos.</li>
-        <li>Las propuestas son orientativas. La app comprueba cada alimento contra tu perfil antes de guardarlo.</li>
-        <li>Puedes retirar este permiso cuando quieras, sin perder tu plan.</li>
+        <li>
+          Es orientación de nutrición deportiva: no diagnostica ni sustituye a un dietista-nutricionista o a tu médico. La app comprueba cada
+          alimento contra tu perfil antes de guardarlo.
+        </li>
+        <li>Puedes retirar este permiso cuando quieras, sin perder tu plan. Al retirarlo se borra la conversación del chat.</li>
       </ul>
       <label className="flex items-start gap-3">
         <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[var(--color-accent)]" />

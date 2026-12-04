@@ -45,6 +45,7 @@ import { ageFrom, formFromDocs, giveHealthConsent, saveQuestionnaireStep, valida
 import { deleteNutritionData, saveNutritionShare } from '../src/lib/nutrition/sharing'
 import { emptyWeek, savePlan } from '../src/lib/nutrition/plan'
 import { setAiConsent, takeAiUsage } from '../src/lib/nutrition/aiPlan'
+import { newMessage, saveChat } from '../src/lib/nutrition/aiChat'
 
 let env: RulesTestEnvironment
 
@@ -1555,7 +1556,7 @@ describe('ALM Nutrition: consentimiento y uso de Nutri AI', () => {
     const consent = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data() as never
     await assertSucceeds(setAiConsent(nico, 'nico', consent, true))
     const withAi = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data()!
-    expect(withAi.aiVersion).toBe('nutri-ai-v1')
+    expect(withAi.aiVersion).toBe('nutri-ai-v2')
     // El consentimiento de salud se mantiene.
     expect(withAi.healthDataAt).toEqual((consent as { healthDataAt: unknown }).healthDataAt)
     for (let i = 0; i < 3; i++) expect(await takeAiUsage(nico, 'nico', 'plans', '2026-12-04')).toBe(true)
@@ -1568,5 +1569,39 @@ describe('ALM Nutrition: consentimiento y uso de Nutri AI', () => {
     // Retirar el permiso de Nutri AI bloquea el uso.
     await assertSucceeds(setAiConsent(nico, 'nico', withAi as never, false))
     await assertFails(takeAiUsage(nico, 'nico', 'meals', '2026-12-05'))
+  })
+
+  it('el chat: solo su dueño, solo con permiso de Nutri AI, con tope diario, y se borra al retirar el permiso o borrar los datos', async () => {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const nico = db('nico', 'nico@test.com')
+    await giveHealthConsent(nico, 'nico', null)
+    const talk = [newMessage('user', '¿Qué ceno?'), newMessage('ai', 'Merluza con patata.')]
+    await assertFails(saveChat(nico, 'nico', talk))
+    const consent = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data() as never
+    await setAiConsent(nico, 'nico', consent, true)
+    await assertSucceeds(saveChat(nico, 'nico', talk))
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionChats', 'nico')))
+    await saveNutritionShare(nico, 'nico', TRAINER, { profile: true, health: true, plan: true })
+    await assertFails(getDoc(doc(db(TRAINER), 'nutritionChats', 'nico')))
+    await assertFails(setDoc(doc(nico, 'nutritionChats', 'nico'), { messages: Array.from({ length: 41 }, () => talk[0]), updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'nutritionChats', 'nico'), { messages: talk, extra: 1, updatedAt: serverTimestamp() }))
+    // Un documento de uso anterior al chat (sin «chats») sigue sirviendo.
+    await assertSucceeds(setDoc(doc(nico, 'aiUsage', 'nico'), { date: '2026-12-04', plans: 1, meals: 0, updatedAt: serverTimestamp() }))
+    for (let i = 0; i < 20; i++) expect(await takeAiUsage(nico, 'nico', 'chats', '2026-12-04')).toBe(true)
+    expect(await takeAiUsage(nico, 'nico', 'chats', '2026-12-04')).toBe(false)
+    expect((await getDoc(doc(nico, 'aiUsage', 'nico'))).data()).toMatchObject({ plans: 1, chats: 20 })
+    await assertFails(setDoc(doc(nico, 'aiUsage', 'nico'), { date: '2026-12-04', plans: 1, meals: 0, chats: 3, updatedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(nico, 'aiUsage', 'nico'), { date: '2026-12-05', plans: 0, meals: 0, chats: 21, updatedAt: serverTimestamp() }))
+    // Retirar el permiso borra la conversación.
+    const withAi = (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data() as never
+    await assertSucceeds(setAiConsent(nico, 'nico', withAi, false))
+    expect((await getDoc(doc(nico, 'nutritionChats', 'nico'))).exists()).toBe(false)
+    await assertFails(saveChat(nico, 'nico', talk))
+    // Borrar todos los datos de nutrición también la borra.
+    await setAiConsent(nico, 'nico', (await getDoc(doc(nico, 'nutritionConsents', 'nico'))).data() as never, true)
+    await saveChat(nico, 'nico', talk)
+    await assertSucceeds(deleteNutritionData(nico, 'nico'))
+    expect((await getDoc(doc(nico, 'nutritionChats', 'nico'))).exists()).toBe(false)
   })
 })

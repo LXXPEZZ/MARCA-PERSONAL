@@ -28,6 +28,6 @@ export function saveNutritionShare(db: Firestore, uid: string, trainerId: string
  */
 export function deleteNutritionData(db: Firestore, uid: string) {
   const batch = writeBatch(db)
-  for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionPlans', 'aiUsage', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
+  for (const c of ['nutritionProfiles', 'nutritionHealth', 'activityCalendars', 'nutritionPlans', 'aiUsage', 'nutritionChats', 'nutritionShares', 'nutritionConsents']) batch.delete(doc(db, c, uid))
   return batch.commit()
 }
