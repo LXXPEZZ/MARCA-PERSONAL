@@ -40,6 +40,8 @@ export interface DayInfo {
   type: DayType
   /** Hora habitual del entreno según la semana tipo. */
   time: WeekDay['time']
+  /** Entreno con el equipo según la semana tipo (no cuenta si ese día hay competición). */
+  team: boolean
   competition: Competition | null
   /** Entrenamientos terminados ese día. */
   sessions: WithId<SessionDoc>[]
@@ -73,6 +75,7 @@ export function dayInfo(iso: string, src: CalendarSources): DayInfo {
     date: iso,
     type: competition ? 'competition' : (template?.type ?? 'rest'),
     time: template?.time ?? '',
+    team: !competition && !!template?.team && template.type !== 'rest',
     competition,
     sessions: src.sessions.filter((s) => s.status === 'completed' && s.startedAt && toISO(s.startedAt.toDate()) === iso),
     programWeeks: programWeeksOn(src.programs, iso),
@@ -84,6 +87,9 @@ export function upcoming(competitions: Competition[], today: string, max = 5): C
   return competitions.filter((c) => c.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, max)
 }
 
+/** Solo se guarda `team` cuando es un día de entreno marcado con el equipo. */
+const cleanDay = (d: WeekDay): WeekDay => ({ type: d.type, time: d.time, ...(d.team && d.type !== 'rest' ? { team: true } : {}) })
+
 export const EMPTY_TEMPLATE: WeekDay[] = Array.from({ length: 7 }, () => ({ type: 'rest' as DayType, time: '' as WeekDay['time'] }))
 
 /**
@@ -94,10 +100,10 @@ export function saveCalendar(db: Firestore, uid: string, week: WeekDay[], compet
   const yearAgo = toISO(new Date(new Date().getFullYear() - 1, new Date().getMonth(), new Date().getDate()))
   const list = competitions
     .filter((c) => c.date >= yearAgo)
-    .map((c) => ({ date: c.date, name: c.name.trim().slice(0, 80), kind: c.kind }))
+    .map((c) => ({ date: c.date, name: c.name.trim().slice(0, 80), kind: c.kind, ...(c.time && /^\d{2}:\d{2}$/.test(c.time) ? { time: c.time } : {}) }))
     .sort((a, b) => a.date.localeCompare(b.date))
   return setDoc(doc(db, 'activityCalendars', uid), {
-    week: week.length === 7 ? week : EMPTY_TEMPLATE,
+    week: week.length === 7 ? week.map(cleanDay) : EMPTY_TEMPLATE,
     competitions: list.slice(-NUTRITION_LIMITS.competitions),
     updatedAt: serverTimestamp(),
   })

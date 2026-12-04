@@ -116,6 +116,8 @@ export type DayType = 'rest' | 'light' | 'intense' | 'competition'
 export interface WeekDay {
   type: DayType
   time: TrainingTime
+  /** Entreno con el equipo ese día (además o en lugar de la rutina). */
+  team?: boolean
 }
 
 export interface Competition {
@@ -123,6 +125,8 @@ export interface Competition {
   date: string
   name: string
   kind: 'match' | 'race' | 'tournament' | 'other'
+  /** Hora de inicio HH:MM, si se conoce (p. ej. importada del calendario del club). */
+  time?: string
 }
 
 /** activityCalendars/{uid}: semana tipo (lunes a domingo) y competiciones. Base del futuro Calendario. */

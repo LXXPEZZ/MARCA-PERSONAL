@@ -47,7 +47,7 @@ import { emptyWeek, savePlan } from '../src/lib/nutrition/plan'
 import { setAiConsent, takeAiUsage } from '../src/lib/nutrition/aiPlan'
 import { newMessage, saveChat } from '../src/lib/nutrition/aiChat'
 import { emptyLog, saveLog } from '../src/lib/nutrition/tracking'
-import { EMPTY_TEMPLATE, saveCalendar } from '../src/lib/calendar'
+import { EMPTY_TEMPLATE, saveCalendar, toISO as toISODate } from '../src/lib/calendar'
 import { listFromPlan, saveShoppingList } from '../src/lib/nutrition/shopping'
 
 let env: RulesTestEnvironment
@@ -1687,6 +1687,11 @@ describe('Calendario', () => {
     await assertFails(getDoc(doc(db(OTHER_TRAINER), 'activityCalendars', 'nico')))
     await assertFails(saveCalendar(db(TRAINER), 'nico', week, []))
     await assertFails(saveCalendar(db('ana', 'ana@test.com'), 'nico', week, []))
+    // Entrenos con el equipo, partidos con hora y hasta 60 competiciones (una temporada de liga entera).
+    const teamWeek = week.map((d, i) => (i === 2 ? { ...d, team: true } : d))
+    const season = Array.from({ length: 60 }, (_, i) => ({ date: toISODate(new Date(2027, 0, 1 + i * 3)), name: `J${i + 1}`, kind: 'match' as const, time: '17:00' }))
+    await assertSucceeds(saveCalendar(nico, 'nico', teamWeek, season))
+    await assertFails(setDoc(doc(nico, 'activityCalendars', 'nico'), { week: teamWeek, competitions: [...season, season[0]], updatedAt: serverTimestamp() }))
     // Cliente desactivado: su entrenador deja de verlo y él no puede cambiarlo.
     await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'disabled', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
     await assertFails(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))

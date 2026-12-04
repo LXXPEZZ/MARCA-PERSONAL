@@ -4,10 +4,19 @@ import { Card } from '../../components/ui/Card'
 import { Icon } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
 import { EMPTY_TEMPLATE, dayInfo, fromISO, monthGrid, saveCalendar, toISO, upcoming, type CalendarSources, type DayInfo } from '../../lib/calendar'
+import { mergeImport, parseICS, parsePasted, type ImportResult } from '../../lib/calendarImport'
 import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
 import { COMPETITION_KIND_OPTIONS, DAY_TYPE_OPTIONS, TIME_OPTIONS, WEEKDAYS, label } from '../../lib/nutrition/options'
+import { NUTRITION_LIMITS } from '../../lib/nutrition/profile'
 import type { Competition, DayType, WeekDay } from '../../lib/nutrition/types'
+
+const TIME_PHRASE: Record<Exclude<WeekDay['time'], '' | 'varies'>, string> = {
+  morning: 'por la mañana',
+  midday: 'a mediodía',
+  afternoon: 'por la tarde',
+  evening: 'por la noche',
+}
 
 const monthFmt = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' })
 const longFmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -87,7 +96,7 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
                     type="button"
                     role="gridcell"
                     aria-selected={selected === iso}
-                    aria-label={`${longFmt.format(d)}: ${label(DAY_TYPE_OPTIONS, i.type).toLowerCase()}${i.competition ? `, competición ${i.competition.name}` : ''}${done ? `, ${done} entreno${done > 1 ? 's' : ''} hecho${done > 1 ? 's' : ''}` : ''}`}
+                    aria-label={`${longFmt.format(d)}: ${label(DAY_TYPE_OPTIONS, i.type).toLowerCase()}${i.team ? ', con el equipo' : ''}${i.competition ? `, competición ${i.competition.name}` : ''}${done ? `, ${done} entreno${done > 1 ? 's' : ''} hecho${done > 1 ? 's' : ''}` : ''}`}
                     onClick={() => setSelected(iso)}
                     className={`relative flex aspect-square min-h-11 flex-col items-center justify-between rounded-lg border p-1 text-sm transition-colors sm:aspect-auto sm:h-20 ${
                       selected === iso ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-raised'
@@ -96,6 +105,7 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
                     <span className={`grid h-6 w-6 place-items-center rounded-full text-xs tabular-nums ${iso === today ? 'bg-accent-strong font-bold text-on-accent' : ''}`}>{d.getDate()}</span>
                     <span className="flex h-3 items-center gap-0.5" aria-hidden="true">
                       {i.competition && <Icon name="target" size={12} className="text-warning" />}
+                      {i.team && <Icon name="users" size={12} className="text-accent" />}
                       {done > 0 && <Icon name="check" size={12} className="text-success" />}
                     </span>
                     <span aria-hidden="true" className={`h-1 w-full rounded-full ${TYPE_STYLE[i.type]}`} />
@@ -117,6 +127,9 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
           </li>
           <li className="flex items-center gap-1.5">
             <Icon name="target" size={12} className="text-warning" /> Competición apuntada
+          </li>
+          <li className="flex items-center gap-1.5">
+            <Icon name="users" size={12} className="text-accent" /> Con el equipo
           </li>
         </ul>
       </Card>
@@ -141,7 +154,10 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
                     }}
                   >
                     <span className="block font-medium">{c.name || label(COMPETITION_KIND_OPTIONS, c.kind)}</span>
-                    <span className="block text-xs text-faint first-letter:uppercase">{longFmt.format(fromISO(c.date))}</span>
+                    <span className="block text-xs text-faint first-letter:uppercase">
+                      {longFmt.format(fromISO(c.date))}
+                      {c.time ? ` · ${c.time}` : ''}
+                    </span>
                   </button>
                   <span className="shrink-0 rounded-full bg-raised px-2.5 py-1 text-xs font-semibold">{days === 0 ? 'Hoy' : days === 1 ? 'Mañana' : `En ${days} días`}</span>
                 </li>
@@ -152,6 +168,8 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
           <p className="text-sm text-faint">{editable ? 'No tienes competiciones apuntadas. Elige un día y añádela.' : `${who ?? 'No'} tiene competiciones apuntadas.`}</p>
         )}
       </Card>
+
+      {editable && <ImportCard uid={uid} sources={sources} />}
 
       {editable ? (
         <TemplateEditor uid={uid} sources={sources} />
@@ -166,6 +184,7 @@ export function CalendarView({ uid, sources, editable, who }: { uid: string; sou
                   <span className="text-muted">
                     {label(DAY_TYPE_OPTIONS, d.type)}
                     {d.time ? ` · ${label(TIME_OPTIONS, d.time).toLowerCase()}` : ''}
+                    {d.team && d.type !== 'rest' ? ' · con el equipo' : ''}
                   </span>
                 </li>
               ))}
@@ -206,7 +225,8 @@ function DayPanel({ info, uid, sources, editable, who }: { info: DayInfo; uid: s
         <h2 className="mt-1 font-display text-xl font-bold first-letter:uppercase">{longFmt.format(fromISO(info.date))}</h2>
         <p className="mt-0.5 text-sm text-muted">
           {info.competition ? 'Día de competición' : `Día ${label(DAY_TYPE_OPTIONS, info.type).toLowerCase()}`}
-          {info.time && !info.competition ? ` · entreno por la ${label(TIME_OPTIONS, info.time).toLowerCase()}` : ''}
+          {info.team ? ' · entreno con el equipo' : ''}
+          {info.time && !info.competition && info.time !== 'varies' ? ` · ${TIME_PHRASE[info.time]}` : ''}
         </p>
       </div>
 
@@ -248,7 +268,10 @@ function DayPanel({ info, uid, sources, editable, who }: { info: DayInfo; uid: s
             <Icon name="target" size={18} className="shrink-0 text-warning" />
             <span className="min-w-0">
               <span className="block font-semibold">{info.competition.name || 'Competición'}</span>
-              <span className="block text-xs text-muted">{label(COMPETITION_KIND_OPTIONS, info.competition.kind)}</span>
+              <span className="block text-xs text-muted">
+                {label(COMPETITION_KIND_OPTIONS, info.competition.kind)}
+                {info.competition.time ? ` · ${info.competition.time}` : ''}
+              </span>
             </span>
           </span>
           {editable && (
@@ -316,7 +339,7 @@ function TemplateEditor({ uid, sources }: { uid: string; sources: CalendarSource
     <Card className="flex flex-col gap-4">
       <div>
         <h2 className="font-display text-lg font-bold">Tu semana tipo</h2>
-        <p className="text-sm text-muted">Qué días entrenas y cómo de fuerte. Nutrición ajusta tus calorías e hidratos a cada día.</p>
+        <p className="text-sm text-muted">Qué días entrenas, cómo de fuerte y cuáles con tu equipo. Se repite cada semana en el calendario y Nutrición ajusta tus calorías e hidratos a cada día.</p>
       </div>
       <ul className="flex flex-col divide-y divide-line">
         {week.map((d, i) => (
@@ -339,6 +362,17 @@ function TemplateEditor({ uid, sources }: { uid: string; sources: CalendarSource
                 </button>
               ))}
             </div>
+            {d.type !== 'rest' && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!d.team}
+                onClick={() => set(i, { team: !d.team })}
+                className={`flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs sm:text-sm ${d.team ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line text-muted hover:border-faint'}`}
+              >
+                <Icon name="users" size={14} /> Con el equipo
+              </button>
+            )}
             {d.type !== 'rest' && (
               <select
                 value={d.time}
@@ -382,6 +416,170 @@ function TemplateEditor({ uid, sources }: { uid: string; sources: CalendarSource
         </div>
       )}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
+    </Card>
+  )
+}
+
+const MAX_ICS_BYTES = 1_000_000
+
+/** Importar partidos de un archivo .ics o de una lista pegada (p. ej. copiada de la web de la federación). */
+function ImportCard({ uid, sources }: { uid: string; sources: CalendarSources }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [kind, setKind] = useState<Competition['kind']>('match')
+  const [found, setFound] = useState<{ result: ImportResult; total: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null)
+
+  const review = (list: Competition[]) => {
+    setMessage(null)
+    if (!list.length) {
+      setFound(null)
+      setMessage({ tone: 'error', text: 'No he encontrado ningún partido con fecha. Revisa el archivo o que cada línea tenga una fecha (06/12/2026).' })
+      return
+    }
+    setFound({ result: mergeImport(sources.competitions, list, toISO(new Date())), total: list.length })
+  }
+
+  async function readFile(file: File) {
+    if (file.size > MAX_ICS_BYTES) {
+      setMessage({ tone: 'error', text: 'El archivo es demasiado grande (máximo 1 MB).' })
+      return
+    }
+    const content = await file.text()
+    if (!content.includes('BEGIN:VCALENDAR')) {
+      setMessage({ tone: 'error', text: 'Ese archivo no es un calendario (.ics).' })
+      return
+    }
+    review(parseICS(content, kind))
+  }
+
+  async function add() {
+    if (!found?.result.added.length) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      await saveCalendar(db, uid, sources.week ?? EMPTY_TEMPLATE, [...sources.competitions, ...found.result.added])
+      const n = found.result.added.length
+      setMessage({ tone: 'success', text: `${n} ${n === 1 ? 'partido añadido' : 'partidos añadidos'} al calendario.` })
+      setFound(null)
+      setText('')
+    } catch (err) {
+      setMessage({ tone: 'error', text: errorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const r = found?.result
+  const skipped = r
+    ? [
+        r.duplicates && `${r.duplicates} ya ${r.duplicates === 1 ? 'estaba apuntado' : 'estaban apuntados'} ese día`,
+        r.past && `${r.past} ya ${r.past === 1 ? 'ha pasado' : 'han pasado'}`,
+        r.overLimit && `${r.overLimit} no ${r.overLimit === 1 ? 'cabe' : 'caben'} (máximo ${NUTRITION_LIMITS.competitions} próximas)`,
+      ].filter(Boolean)
+    : []
+
+  return (
+    <Card className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-bold">Importar partidos</h2>
+          <p className="text-sm text-muted">Añade de golpe el calendario de tu liga o de tu club, sin apuntarlos uno a uno.</p>
+        </div>
+        {!open && (
+          <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+            Importar
+          </Button>
+        )}
+      </div>
+
+      {open && (
+        <>
+          <label className="flex flex-col gap-1 text-xs text-faint">
+            Tipo de lo que importas
+            <select value={kind} onChange={(e) => setKind(e.target.value as Competition['kind'])} className="h-11 rounded-xl border border-line bg-surface px-3 text-base text-fg focus:border-accent focus:outline-none sm:w-60">
+              {COMPETITION_KIND_OPTIONS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+            <p className="text-sm font-semibold">Desde un archivo de calendario (.ics)</p>
+            <p className="text-xs text-faint">Si tu club, tu federación o una app te deja «exportar» o «añadir al calendario», descarga el archivo .ics y elígelo aquí.</p>
+            <input
+              type="file"
+              accept=".ics,text/calendar"
+              aria-label="Archivo de calendario .ics"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void readFile(file)
+              }}
+              className="text-sm text-muted file:mr-3 file:h-10 file:rounded-lg file:border-0 file:bg-raised file:px-4 file:font-medium file:text-fg"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+            <label htmlFor="import-text" className="text-sm font-semibold">
+              O pega la lista
+            </label>
+            <p className="text-xs text-faint">Copia los partidos de la web de la federación y pégalos. Una línea por partido, con la fecha y, si quieres, la hora.</p>
+            <textarea
+              id="import-text"
+              value={text}
+              rows={5}
+              maxLength={20000}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={'13/12/2026 17:00 CF Rival - Mi equipo\n20/12/2026 12:30 Mi equipo - UE Ejemplo'}
+              className="rounded-xl border border-line bg-surface px-3 py-2 text-base text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+            <Button variant="secondary" className="self-start" disabled={!text.trim()} onClick={() => review(parsePasted(text, kind))}>
+              Revisar lista
+            </Button>
+          </div>
+
+          {found && r && (
+            <div className="flex flex-col gap-3 rounded-xl bg-raised p-4">
+              <p className="text-sm font-semibold">
+                {r.added.length ? `${r.added.length} de ${found.total} para añadir` : `Ninguno de los ${found.total} se puede añadir`}
+              </p>
+              {r.added.length > 0 && (
+                <ul className="flex max-h-64 flex-col divide-y divide-line overflow-y-auto text-sm">
+                  {r.added.map((c) => (
+                    <li key={c.date} className="flex justify-between gap-3 py-2">
+                      <span className="min-w-0 truncate">{c.name}</span>
+                      <span className="shrink-0 text-faint">
+                        {fromISO(c.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                        {c.time ? ` · ${c.time}` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {skipped.length > 0 && <p className="text-xs text-faint">No se añaden: {skipped.join(', ')}.</p>}
+              <div className="flex flex-wrap gap-2">
+                {r.added.length > 0 && (
+                  <Button loading={busy} onClick={add}>
+                    Añadir {r.added.length} al calendario
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => setFound(null)}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+          {message && <Notice tone={message.tone}>{message.text}</Notice>}
+          <p className="text-xs text-faint">
+            La app no se conecta sola a la federación: no tiene un servicio público para ello. Si cambia un horario, quita el partido de ese día y vuelve a añadirlo.
+          </p>
+        </>
+      )}
+      {!open && message && <Notice tone={message.tone}>{message.text}</Notice>}
     </Card>
   )
 }

@@ -30,7 +30,7 @@ export const NUTRITION_LIMITS = {
   intolerances: 20,
   restrictions: 10,
   supplements: 20,
-  competitions: 30,
+  competitions: 60,
   text: 1000,
   shortText: 300,
   minAge: 14,
@@ -380,7 +380,7 @@ export async function saveQuestionnaireStep(
       week: f.week,
       competitions: f.competes
         ? f.competitions
-            .map((c) => ({ date: c.date, name: c.name.trim().slice(0, 80), kind: c.kind }))
+            .map((c) => ({ date: c.date, name: c.name.trim().slice(0, 80), kind: c.kind, ...(c.time ? { time: c.time } : {}) }))
             .sort((a, z) => a.date.localeCompare(z.date))
             .slice(0, NUTRITION_LIMITS.competitions)
         : [],

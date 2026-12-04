@@ -1064,7 +1064,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['week', 'competitions', 'updatedAt'])
         && request.resource.data.keys().hasAll(['week', 'competitions', 'updatedAt'])
         && request.resource.data.week is list && request.resource.data.week.size() == 7
-        && isList(request.resource.data.competitions, 30)
+        && isList(request.resource.data.competitions, 60)
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && ownerId == uid();
     }
