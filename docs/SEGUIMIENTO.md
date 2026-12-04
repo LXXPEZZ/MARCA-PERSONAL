@@ -273,3 +273,25 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   «Generar mi semana» (3 al día) y «Otra propuesta con IA» por comida (10 al día), contados en `aiUsage/{uid}`.
   En el emulador la IA no se ofrece; se prueba en producción tras publicar.
 - 97 pruebas OK (12 de cálculo e IA en `tests/nutrition.test.ts`, 3 de reglas del plan y 1 de consentimiento y uso de la IA).
+
+## 04/12/2026 · ALM Nutrition, parte 5 (chat Nutri AI)
+
+- **Chat** (`src/features/nutrition/chat/ChatPage.tsx`, `src/lib/nutrition/aiChat.ts`): apartado «Nutri AI». Preguntas de
+  alimentación deportiva con el mismo contexto mínimo que el plan, más el plan actual, si compite en los próximos 7 días
+  (sin el nombre), los últimos 10 mensajes y la pregunta. Respuestas breves en español.
+- **Límites en el mensaje a la IA**: solo nutrición deportiva; no diagnostica, no interpreta síntomas ni analíticas, no
+  recomienda medicamentos; deriva a dietista-nutricionista o médico cuando hace falta; suplementos solo con evidencia y
+  consultando a un profesional; nada de dietas muy bajas en calorías ni ayunos extremos; sugiere solo alimentos permitidos.
+- **Cambios en el plan con confirmación**: la IA puede proponer cambiar UNA comida. La app la limpia (solo ids permitidos,
+  comida que existe), enseña la propuesta con sus macros frente a la actual, y solo con «Aplicar al plan» se guarda (con
+  las mismas comprobaciones que un plan a mano).
+- **Aviso de seguridad**: la IA no conoce alergias ni restricciones, así que la app revisa su texto y avisa si menciona
+  algo que puede no encajar («Ojo: menciona «yogur»…»). Si la persona indicó una patología, aviso fijo de consultar a su
+  profesional.
+- **Datos**: `nutritionChats/{uid}` (últimos 40 mensajes; solo su dueño, nunca el entrenador). «Borrar conversación».
+  Retirar el permiso de Nutri AI o borrar los datos de nutrición la borra. 20 mensajes al día (`aiUsage.chats`).
+- **Consentimiento v2** (`nutri-ai-v2`): el texto explica que en el chat se envía lo que escribas y el plan; quien activó
+  la v1 lo vuelve a aceptar. Política de privacidad ampliada con Nutri AI.
+- La IA tiene un tope de espera de 90 s con mensaje claro (antes podía quedarse esperando si App Check no cargaba).
+- 101 pruebas OK (3 nuevas de chat en `tests/nutrition.test.ts`, 1 de reglas del chat). Capturas con una conversación
+  de prueba escrita a mano y marcada «[PRUEBA]» (en el emulador no hay IA).

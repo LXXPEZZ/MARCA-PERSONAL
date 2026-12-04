@@ -75,7 +75,14 @@ export function PrivacyPage() {
         </p>
         <p>
           ALM Nutrition ofrece información educativa y orientativa. No diagnostica ni trata enfermedades ni sustituye a un
-          dietista-nutricionista. El asistente con inteligencia artificial, si se activa, necesitará un consentimiento propio.
+          dietista-nutricionista.
+        </p>
+        <p>
+          Nutri AI, el asistente con inteligencia artificial, es opcional y tiene un consentimiento propio. Usa Gemini (Google) a través de
+          Firebase, en su nivel gratuito, en el que Google puede usar el contenido para mejorar sus productos. Se le envía lo mínimo: tus
+          objetivos, calorías y macros estimados, preferencias y gustos, los alimentos que puedes tomar, tu plan y, en el chat, lo que escribas y
+          los últimos mensajes. No se le envían tu nombre, email, edad, peso ni tus datos de salud. La conversación se guarda para que puedas
+          seguirla; solo la ves tú, puedes borrarla cuando quieras y se borra al retirar el permiso.
         </p>
       </Section>
 

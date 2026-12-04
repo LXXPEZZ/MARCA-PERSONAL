@@ -37,7 +37,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     title: 'Nutri AI',
     description: 'Asistente de nutrición deportiva que conoce tu perfil y tu plan.',
     icon: 'chat',
-    ready: false,
+    ready: true,
   },
   {
     path: 'seguimiento',
