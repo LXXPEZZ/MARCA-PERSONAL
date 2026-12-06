@@ -14,6 +14,8 @@ import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession, useSessions } from './data'
 import { lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
+import { PlatesPanel } from './PlatesPanel'
+import { BAR_KG } from '../../lib/plates'
 import { unlockRestSound } from '../../lib/restSound'
 import { loadActiveRest, nextPending, rememberRest, rememberedRest, restFor, saveActiveRest, skipsRest } from '../../lib/rest'
 import { useWakeLock } from '../../lib/useWakeLock'
@@ -160,6 +162,7 @@ function ExerciseBlock({
   onSetDone: (setIndex: number) => void
 }) {
   const [showVideo, setShowVideo] = useState(false)
+  const [showPlates, setShowPlates] = useState(false)
   // Peso propuesto: lo que mandó el entrenador va primero; si no mandó kilos, la sugerencia de la última vez.
   const mandated = plannedKg(exercise.planned.load)
   const weightHint = mandated ?? suggestion?.kg ?? null
@@ -170,6 +173,8 @@ function ExerciseBlock({
     .filter(Boolean)
     .join(' · ')
   const doneCount = exercise.sets.filter((s) => s.done).length
+  // Carga de trabajo para el calentamiento y los discos: la de la próxima serie, o la propuesta.
+  const workKg = exercise.sets.find((s) => !s.done && s.weightKg)?.weightKg ?? weightHint
   // Si el entrenador lo planificó con RIR, el cliente apunta el RIR real; si no, el RPE.
   const useRir = Boolean(p.rir)
 
@@ -209,19 +214,32 @@ function ExerciseBlock({
           )}
         </div>
       )}
-      {video && (
-        <>
-          <button
-            onClick={() => setShowVideo((v) => !v)}
-            aria-expanded={showVideo}
-            className="flex h-10 items-center gap-2 self-start rounded-xl border border-line px-3 text-sm font-medium hover:border-faint"
-          >
-            <Icon name="play" size={14} className="text-accent" />
-            {showVideo ? 'Ocultar vídeo' : 'Ver vídeo'}
-          </button>
-          {showVideo && <VideoEmbed video={video} title={exercise.name} />}
-        </>
+      {(video || (!p.unit && workKg != null && workKg > BAR_KG)) && (
+        <div className="flex flex-wrap gap-2">
+          {video && (
+            <button
+              onClick={() => setShowVideo((v) => !v)}
+              aria-expanded={showVideo}
+              className="flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-medium hover:border-faint"
+            >
+              <Icon name="play" size={14} className="text-accent" />
+              {showVideo ? 'Ocultar vídeo' : 'Ver vídeo'}
+            </button>
+          )}
+          {!p.unit && workKg != null && workKg > BAR_KG && (
+            <button
+              onClick={() => setShowPlates((v) => !v)}
+              aria-expanded={showPlates}
+              className="flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-medium hover:border-faint"
+            >
+              <Icon name="up" size={14} className="text-accent" />
+              {showPlates ? 'Ocultar calentamiento' : 'Calentamiento y discos'}
+            </button>
+          )}
+        </div>
       )}
+      {showVideo && video && <VideoEmbed video={video} title={exercise.name} />}
+      {showPlates && workKg != null && <PlatesPanel workKg={workKg} />}
 
       <div>
         <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] gap-2 pb-1 text-center text-[11px] font-medium uppercase tracking-wide text-faint">

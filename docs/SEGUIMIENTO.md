@@ -437,3 +437,7 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 
 - Las fotos se comprimen hasta ~350 KB (antes ~550 KB): caben casi el doble en el 1 GiB gratis.
 - Máximo 60 fotos por persona; al llegar se pide borrar alguna antigua.
+
+### 07/12 · Calentamiento y discos
+
+- En cada ejercicio con kg (no por tiempo ni distancia) con carga mayor que la barra, botón «Calentamiento y discos»: series de aproximación (barra × 10, 40 % × 5, 60 % × 3, 80 % × 2, redondeadas a 2,5 kg) y qué discos poner por lado con barra de 20 kg. Código: src/lib/plates.ts, PlatesPanel.tsx; pruebas: tests/plates.test.ts.
