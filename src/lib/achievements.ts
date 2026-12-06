@@ -1,5 +1,5 @@
 import { TEST_BY_KEY, isImprovement } from './performance'
-import { consistency, exerciseHistory, perfSeries, sessionVolume, weeklyStats } from './progress'
+import { consistency, exerciseHistory, perfSeries, weeklyStats } from './progress'
 import type { BodyMeasurementDoc, GoalDoc, PerformanceTestDoc, SessionDoc, WithId } from './types'
 
 /**
@@ -118,10 +118,9 @@ export function computeAchievements(d: AchievementsData, now = new Date()): { li
   const streak = consistency(done, now).streak
   const bestStreak = bestWeekStreak(done, now)
 
-  // Volumen acumulado (kg × reps): fecha en que se cruzó cada meta
-  let acc = 0
-  const volumeAt: { total: number; date: string }[] = done.map((s) => ({ total: (acc += sessionVolume(s)), date: isoOf(ms(s)) }))
-  const volumeDate = (t: number) => volumeAt.find((v) => v.total >= t)?.date ?? null
+  // Entrenos completos: todas las series planificadas hechas. Premia cumplir el plan, no acumular kilos.
+  // (Antes había logros por toneladas levantadas y por número de evaluaciones: premiaban cantidad, no calidad.)
+  const complete = done.filter((s) => s.exercises.length > 0 && s.exercises.every((e) => e.sets.length > 0 && e.sets.every((x) => x.done))).map((s) => ({ date: isoOf(ms(s)) }))
 
   // Récords batidos: días en que un ejercicio supera su mejor marca anterior
   const beaten: { date: string }[] = []
@@ -145,7 +144,6 @@ export function computeAchievements(d: AchievementsData, now = new Date()): { li
     })
   }
   improvements.sort((a, b) => a.date.localeCompare(b.date))
-  const testDays = [...new Set(d.tests.map((t) => t.date))].sort().map((date) => ({ date }))
 
   const measureDays = [...new Set(d.measurements.map((m) => m.date))].sort().map((date) => ({ date }))
   const goalsDone = d.goals
@@ -153,13 +151,11 @@ export function computeAchievements(d: AchievementsData, now = new Date()): { li
     .map((g) => ({ date: g.completedAt?.toMillis ? isoOf(g.completedAt.toMillis()) : '' }))
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString('es-ES')} t` : `${n} kg`)
   const list: Achievement[] = [
     ...ladder('sesiones', 'constancia', done.length, [10, 50, 100], (n) => `${n} entrenamientos`, (n) => `Termina ${n} entrenamientos.`, nthDate(sessionDates)),
     ...ladder('racha', 'constancia', bestStreak, [4, 12, 26], (n) => `${n} semanas seguidas`, (n) => `Entrena al menos una vez por semana durante ${n} semanas seguidas.`),
-    ...ladder('volumen', 'fuerza', Math.round(acc), [10000, 100000, 500000], (n) => `${k(n)} levantados`, (n) => `Suma ${k(n)} entre todas tus series (kg × repeticiones).`, volumeDate),
+    ...ladder('completos', 'constancia', complete.length, [5, 25, 75], (n) => `${n} entrenos completos`, (n) => `Completa todas las series planificadas en ${n} entrenamientos.`, nthDate(complete)),
     ...ladder('records', 'fuerza', beaten.length, [1, 10, 25], (n) => (n === 1 ? 'Primer récord' : `${n} récords`), (n) => `Supera tu mejor marca estimada en un ejercicio ${n === 1 ? 'una vez' : `${n} veces`}.`, nthDate(beaten)),
-    ...ladder('pruebas', 'rendimiento', testDays.length, [1, 5, 12], (n) => (n === 1 ? 'Primera evaluación' : `${n} evaluaciones`), (n) => `Registra pruebas de rendimiento ${n === 1 ? 'un día' : `en ${n} días distintos`}.`, nthDate(testDays)),
     ...ladder('mejoras', 'rendimiento', improvements.length, [1, 5, 15], (n) => (n === 1 ? 'Primera mejora' : `${n} mejoras`), (n) => `Mejora tu resultado anterior en una prueba ${n === 1 ? 'una vez' : `${n} veces`}.`, nthDate(improvements)),
     ...ladder('medidas', 'cuerpo', measureDays.length, [1, 6, 12], (n) => (n === 1 ? 'Primera medición' : `${n} mediciones`), (n) => `Registra tus medidas ${n === 1 ? 'una vez' : `en ${n} días distintos`}.`, nthDate(measureDays)),
     ...ladder('objetivos', 'objetivos', goalsDone.length, [1, 3, 10], (n) => (n === 1 ? 'Primer objetivo' : `${n} objetivos`), (n) => `Consigue ${n === 1 ? 'un objetivo' : `${n} objetivos`}.`, (n) => goalsDone[n - 1]?.date || null),

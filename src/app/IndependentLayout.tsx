@@ -9,7 +9,7 @@ const nav: NavItem[] = [
   { to: '/independiente/progreso', label: 'Progreso', icon: 'chart' },
   { to: '/independiente/rendimiento', label: 'Rendimiento', icon: 'activity', theme: 'theme-performance' },
   { to: '/independiente/nutricion', label: 'Nutrición', icon: 'leaf', theme: 'theme-nutrition' },
-  { to: '/independiente/perfil', label: 'Perfil', icon: 'user' },
+  { to: '/independiente/perfil', label: 'Perfil', icon: 'user', profile: true },
 ]
 
 export function IndependentLayout() {
