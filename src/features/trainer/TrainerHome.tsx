@@ -10,6 +10,7 @@ import { sessionSummary } from '../../lib/sessions'
 import { initials } from '../../lib/text'
 import { useTrainer } from '../auth/AuthProvider'
 import { ExportCard } from '../backup/ExportCard'
+import { RestoreCard } from '../backup/RestoreCard'
 import { usePendingInvites, useTrainerClients } from '../clients/data'
 import { usePrograms } from '../programs/data'
 import { useRecentTrainerSessions } from '../workout/data'
@@ -201,6 +202,7 @@ export function TrainerHome() {
       )}
 
       <ExportCard scope="trainer" uid={user.uid} />
+      <RestoreCard scope="trainer" uid={user.uid} />
     </div>
   )
 }
