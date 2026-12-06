@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon } from '../../components/ui/Icon'
-import { NUTRITION_SECTIONS } from './sections'
+import { VISIBLE_SECTIONS } from './sections'
 
 /**
  * Marco de ALM Nutrition, igual para las tres modalidades: cabecera, pestañas de apartados y aviso orientativo.
@@ -31,7 +31,7 @@ export function NutritionLayout() {
       {/* En móvil las pestañas se desplazan en horizontal; en ordenador caben todas. */}
       <nav ref={tabs} aria-label="Apartados de ALM Nutrition" className="-mx-5 overflow-x-auto px-5 sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0">
         <ul className="flex w-max gap-2">
-          {NUTRITION_SECTIONS.map((s) => (
+          {VISIBLE_SECTIONS.map((s) => (
             <li key={s.path}>
               <NavLink
                 to={s.path}

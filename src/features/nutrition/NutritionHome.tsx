@@ -6,14 +6,14 @@ import { hasHealthConsent } from '../../lib/nutrition/profile'
 import { useAuth } from '../auth/AuthProvider'
 import { useNutritionData, useNutritionOwner } from './data'
 import { TodayCard } from './plan/TodayCard'
-import { NUTRITION_SECTIONS } from './sections'
+import { VISIBLE_SECTIONS } from './sections'
 
 /** Inicio de ALM Nutrition: resumen del día y acceso a cada apartado. */
 export function NutritionHome() {
   const state = useAuth()
   const owner = useNutritionOwner()
   const data = useNutritionData(owner?.uid ?? '')
-  const others = NUTRITION_SECTIONS.filter((s) => s.path !== '')
+  const others = VISIBLE_SECTIONS.filter((s) => s.path !== '')
   const done = hasHealthConsent(data.consent) && data.profile?.completedAt != null
 
   return (

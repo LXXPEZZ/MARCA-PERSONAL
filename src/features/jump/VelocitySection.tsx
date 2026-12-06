@@ -111,8 +111,14 @@ export function VelocitySection({
     <Card className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">{role === 'trainer' ? 'Velocidad de la carga' : 'Mi velocidad con carga'}</h2>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            {role === 'trainer' ? 'Velocidad de la carga' : 'Mi velocidad con carga'}
+            <span className="rounded-full border border-warning/50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning">En pruebas</span>
+          </h2>
           <p className="mt-1 text-sm text-muted">Velocidad de la barra medida con vídeo, perfil carga-velocidad y 1RM estimado.</p>
+          <p className="mt-1 text-xs text-faint">
+            Aún no se ha comprobado con vídeos reales de móvil. Úsalo para ver tendencias y no para fijar cargas: contrasta el 1RM estimado con una serie real antes de fiarte.
+          </p>
         </div>
         {!measuring && (
           <Button onClick={() => setMeasuring(true)}>

@@ -15,6 +15,7 @@ import { EMPTY_WEEK, hasHealthConsent, type NutritionOwner } from '../../../lib/
 import { isoDate, weekdayIndex, type DayTargets } from '../../../lib/nutrition/targets'
 import { useNutritionData, useNutritionOwner } from '../data'
 import { AiPlanCard } from './AiPlanCard'
+import { FEATURES } from '../../../lib/features'
 import { MealCard } from './MealCard'
 import { dayTypeName, dietRulesFor, fmt, targetsFor } from './model'
 import { TargetsCard } from './TargetsCard'
@@ -149,7 +150,7 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
               Empezar mi plan
             </Button>
           </Card>
-          <AiPlanCard
+          {FEATURES.nutriAi && <AiPlanCard
             uid={owner.uid}
             consent={data.consent!}
             profile={data.profile!}
@@ -158,7 +159,7 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
             targets={targets.ok ? targets.byType : null}
             rules={rules}
             onSaved={() => setDraft(null)}
-          />
+          />}
         </div>
       ) : (
         <>
@@ -236,7 +237,7 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
               <Icon name="copy" size={16} /> Copiar
             </Button>
           </Card>
-          <AiPlanCard
+          {FEATURES.nutriAi && <AiPlanCard
             uid={owner.uid}
             consent={data.consent!}
             profile={data.profile!}
@@ -245,7 +246,7 @@ function PlanContent({ owner }: { owner: NutritionOwner }) {
             targets={targets.ok ? targets.byType : null}
             rules={rules}
             onSaved={() => setDraft(null)}
-          />
+          />}
         </>
       )}
     </div>
