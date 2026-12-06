@@ -992,12 +992,28 @@ describe('modalidades: independiente, entrenador y cliente', () => {
 
   it('alta como entrenador; nadie puede darse de alta como cliente sin invitación', async () => {
     await assertSucceeds(createOwnAccount(db('nuevo', 'nuevo@test.com'), { uid: 'nuevo', email: 'nuevo@test.com', displayName: 'Nuevo', role: 'trainer' }))
+    expect((await getDoc(doc(db('nuevo'), 'settings', 'owner'))).data()?.uid).toBe('nuevo')
+    // La app ya tiene dueño: nadie más puede darse de alta como entrenador, ni sin reclamarla ni reclamándola.
+    await assertFails(createOwnAccount(db('otro2', 'otro2@test.com'), { uid: 'otro2', email: 'otro2@test.com', displayName: 'Otro', role: 'trainer' }))
+    await assertFails(setDoc(doc(db('otro3', 'otro3@test.com'), 'users', 'otro3'), { role: 'trainer', displayName: 'O', email: 'otro3@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db('nuevo'), 'settings', 'owner'), { uid: 'otro2' }))
+    await assertFails(deleteDoc(doc(db('nuevo'), 'settings', 'owner')))
+    // Independiente sigue abierto.
+    await assertSucceeds(createOwnAccount(db('ind2', 'ind2@test.com'), { uid: 'ind2', email: 'ind2@test.com', displayName: 'Ind', role: 'independent' }))
     const d = db('y1', 'y1@test.com')
     await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'client', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
     await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'admin', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
     // Un cliente que ya existe no puede volver a elegir modalidad.
     await seedClient('laura')
     await assertFails(createOwnAccount(db('laura', 'laura@test.com'), { uid: 'laura', email: 'laura@test.com', displayName: 'Laura', role: 'trainer' }))
+  })
+
+  it('un entrenador con cuenta anterior reclama la app al entrar; otros no pueden', async () => {
+    await assertFails(setDoc(doc(db('laura', 'laura@test.com'), 'settings', 'owner'), { uid: 'laura', createdAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db(TRAINER), 'settings', 'owner'), { uid: OTHER_TRAINER, createdAt: serverTimestamp() }))
+    await assertSucceeds(setDoc(doc(db(TRAINER), 'settings', 'owner'), { uid: TRAINER, createdAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db(OTHER_TRAINER), 'settings', 'owner'), { uid: OTHER_TRAINER, createdAt: serverTimestamp() }))
+    await assertFails(createOwnAccount(db('nuevo', 'nuevo@test.com'), { uid: 'nuevo', email: 'nuevo@test.com', displayName: 'Nuevo', role: 'trainer' }))
   })
 
   it('el independiente usa rutinas, entrenos y medidas propias; ningún entrenador las ve', async () => {

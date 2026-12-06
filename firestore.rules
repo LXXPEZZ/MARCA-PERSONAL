@@ -108,10 +108,30 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && isStr(request.resource.data.displayName, 1, 80)
         && request.resource.data.email == request.auth.token.email
-        && (request.resource.data.role == 'trainer'
+        // Entrenador: solo el primero (el dueño de la app). Al darse de alta reclama settings/owner en la misma
+        // operación; si ese documento ya existe, nadie más puede elegir «Soy entrenador».
+        && ((request.resource.data.role == 'trainer'
+            && !exists(docPath('settings', 'owner'))
+            && existsAfter(docPath('settings', 'owner'))
+            && getAfter(docPath('settings', 'owner')).data.uid == uid())
           || (existsAfter(docPath('clients', uid()))
-            && getAfter(docPath('clients', uid())).data.trainerId == uid()));
+            && getAfter(docPath('clients', uid())).data.trainerId == uid()
+            && request.resource.data.role == 'independent'));
 
+      allow update, delete: if false;
+    }
+
+    // ---------- Dueño de la app ----------
+    // settings/owner: quién es el entrenador de la app. Lo reclama el primer entrenador (al darse de alta o, si su
+    // cuenta ya existía, al entrar en su panel). Una vez creado no se cambia ni se borra desde la app.
+    match /settings/owner {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == uid()
+        && request.resource.data.createdAt == request.time
+        && existsAfter(docPath('users', uid()))
+        && getAfter(docPath('users', uid())).data.role == 'trainer';
       allow update, delete: if false;
     }
 

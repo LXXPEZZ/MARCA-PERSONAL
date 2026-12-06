@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { useTrainer } from '../features/auth/AuthProvider'
+import { claimOwnerIfMissing } from '../lib/accounts'
+import { db } from '../lib/firebase'
 import { AppShell, type NavItem } from './AppShell'
 
 // Solo aparecen las secciones que ya funcionan.
@@ -12,6 +15,10 @@ const nav: NavItem[] = [
 ]
 
 export function TrainerLayout() {
-  const { profile } = useTrainer()
+  const { profile, user } = useTrainer()
+  // Si tu cuenta de entrenador es anterior a «un solo entrenador», la app queda a tu nombre al entrar.
+  useEffect(() => {
+    claimOwnerIfMissing(db, user.uid)
+  }, [user.uid])
   return <AppShell nav={nav} name={profile.displayName} role="Entrenador" />
 }
