@@ -7,8 +7,8 @@ const nav: NavItem[] = [
   { to: '/entrenador/clientes', label: 'Clientes', icon: 'users' },
   { to: '/entrenador/rutinas', label: 'Rutinas', icon: 'clipboard' },
   { to: '/entrenador/progreso', label: 'Progreso', icon: 'chart' },
-  { to: '/entrenador/rendimiento', label: 'Rendimiento', icon: 'activity' },
-  { to: '/entrenador/nutricion', label: 'Nutrición', icon: 'leaf' },
+  { to: '/entrenador/rendimiento', label: 'Rendimiento', icon: 'activity', theme: 'theme-performance' },
+  { to: '/entrenador/nutricion', label: 'Nutrición', icon: 'leaf', theme: 'theme-nutrition' },
 ]
 
 export function TrainerLayout() {

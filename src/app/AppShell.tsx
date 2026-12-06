@@ -10,6 +10,8 @@ export interface NavItem {
   label: string
   icon: IconName
   end?: boolean
+  /** Color propio de la sección (p. ej. `theme-performance`): se ve en el menú al estar dentro. */
+  theme?: string
 }
 
 /**
@@ -40,7 +42,7 @@ export function AppShell({
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-150 ${isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg'}`
+                `${item.theme ?? ''} group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-150 ${isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg'}`
               }
             >
               {({ isActive }) => (
@@ -99,7 +101,7 @@ function BottomNav({ nav }: { nav: NavItem[] }) {
           to={item.to}
           end={item.end}
           className={({ isActive }) =>
-            `flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors ${isActive ? 'text-fg' : 'text-faint'}`
+            `${item.theme ?? ''} flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors ${isActive ? 'text-fg' : 'text-faint'}`
           }
         >
           {({ isActive }) => (

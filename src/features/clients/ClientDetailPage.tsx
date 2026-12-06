@@ -253,7 +253,7 @@ export function ClientDetailPage() {
       </Link>
       <Link
         to={`/entrenador/rendimiento?cliente=${client.id}`}
-        className="flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
+        className="theme-performance flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
       >
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
           <Icon name="activity" size={22} />
