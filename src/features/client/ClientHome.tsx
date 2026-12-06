@@ -1,3 +1,4 @@
+import { CoachCard } from '../coach/CoachPages'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
@@ -85,6 +86,8 @@ export function ClientHome() {
           </Button>
         </Card>
       )}
+
+      {!self && client && <CoachCard uid={user.uid} trainerId={trainerId} active={client.status === 'active'} />}
 
       {!current && !sessions.loading && <StreakCard sessions={sessions.data} base={base} />}
 

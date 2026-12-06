@@ -31,6 +31,7 @@ import { addJumpTest, addVelocityTest } from '../src/lib/jumpTests'
 import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMeter } from '../src/lib/velocity'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
 import { applyRestore, checkBackup, planRestore } from '../src/lib/restore'
+import { EMPTY_SCORES, checkinId, checkinScore, markRead, previousWeek, replyCheckin, saveCheckin, sendMessage, unreadCount, weekStart } from '../src/lib/coach'
 import { addProgressPhoto, deleteProgressPhoto, loadPhotoImage, updateProgressPhoto } from '../src/lib/photos'
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
@@ -1803,5 +1804,96 @@ describe('Fotos de progreso', () => {
     // Una persona independiente es su propia entrenadora
     await seed('users/ana', { role: 'independent', displayName: 'ana', email: 'ana@test.com', createdAt: Timestamp.now() })
     await assertSucceeds(addProgressPhoto(db('ana', 'ana@test.com'), { athleteId: 'ana', trainerId: 'ana' }, meta, img))
+  })
+})
+
+describe('Mensajes y check-in semanal', () => {
+  async function seedClient(status = 'active', trainer = TRAINER) {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: trainer, displayName: 'nico', email: 'nico@test.com', status, startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+  const chat = (d: Firestore) => query(collection(d, 'messages'), where('clientId', '==', 'nico'), where('trainerId', '==', TRAINER))
+
+  it('cliente y entrenador se escriben; nadie más lee ni escribe', async () => {
+    await seedClient()
+    const nico = db('nico', 'nico@test.com')
+    const t = db(TRAINER)
+    await assertSucceeds(sendMessage(nico, { clientId: 'nico', trainerId: TRAINER, from: 'nico' }, 'Hola, ¿mañana pierna?'))
+    await assertSucceeds(sendMessage(t, { clientId: 'nico', trainerId: TRAINER, from: TRAINER }, 'Sí, y baja el peso de la sentadilla.'))
+    expect((await getDocs(chat(nico))).size).toBe(2)
+    expect((await getDocs(chat(t))).size).toBe(2)
+    await assertSucceeds(getDocs(query(collection(t, 'messages'), where('trainerId', '==', TRAINER))))
+    // Otro entrenador ni lee ni escribe
+    await assertFails(getDocs(chat(db(OTHER_TRAINER))))
+    await assertFails(sendMessage(db(OTHER_TRAINER), { clientId: 'nico', trainerId: OTHER_TRAINER, from: OTHER_TRAINER }, 'hola'))
+    // No se puede escribir en nombre de otro ni a otro entrenador
+    await assertFails(sendMessage(nico, { clientId: 'nico', trainerId: TRAINER, from: TRAINER }, 'suplantación'))
+    await assertFails(sendMessage(nico, { clientId: 'nico', trainerId: OTHER_TRAINER, from: 'nico' }, 'hola'))
+    await assertFails(setDoc(doc(nico, 'messages', 'largo'), { clientId: 'nico', trainerId: TRAINER, from: 'nico', text: 'x'.repeat(1001), createdAt: serverTimestamp() }))
+    // No se cambian; quien lo escribe puede borrarlo
+    const [first] = (await getDocs(chat(nico))).docs.filter((d) => d.data().from === 'nico')
+    await assertFails(updateDoc(doc(nico, 'messages', first.id), { text: 'cambiado' }))
+    await assertFails(deleteDoc(doc(t, 'messages', first.id)))
+    await assertSucceeds(deleteDoc(doc(nico, 'messages', first.id)))
+    // Acceso en pausa: se lee, pero nadie escribe
+    await seedClient('disabled')
+    await assertSucceeds(getDocs(chat(nico)))
+    await assertFails(sendMessage(nico, { clientId: 'nico', trainerId: TRAINER, from: 'nico' }, 'hola'))
+    await assertFails(sendMessage(t, { clientId: 'nico', trainerId: TRAINER, from: TRAINER }, 'hola'))
+    // Una persona independiente no tiene a quién escribir
+    await seed('users/ana', { role: 'independent', displayName: 'ana', email: 'ana@test.com', createdAt: Timestamp.now() })
+    await seed('clients/ana', { trainerId: 'ana', displayName: 'ana', email: 'ana@test.com', status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    await assertFails(sendMessage(db('ana', 'ana@test.com'), { clientId: 'ana', trainerId: 'ana', from: 'ana' }, 'hola'))
+  })
+
+  it('lecturas: cada uno marca las suyas y cuenta lo que no ha leído', async () => {
+    await seedClient()
+    const nico = db('nico', 'nico@test.com')
+    await assertSucceeds(markRead(nico, 'nico', 'nico'))
+    await assertSucceeds(getDoc(doc(nico, 'messageReads', 'nico_nico')))
+    await assertFails(getDoc(doc(db(TRAINER), 'messageReads', 'nico_nico')))
+    await assertFails(markRead(nico, TRAINER, 'nico'))
+    await assertFails(setDoc(doc(nico, 'messageReads', 'otro_id'), { readerId: 'nico', clientId: 'nico', readAt: serverTimestamp() }))
+    const ts = (ms: number) => Timestamp.fromMillis(ms)
+    const msgs = [{ from: TRAINER, createdAt: ts(3000) }, { from: 'nico', createdAt: ts(2500) }, { from: TRAINER, createdAt: ts(1000) }]
+    expect(unreadCount(msgs, 'nico', ts(2000))).toBe(1)
+    expect(unreadCount(msgs, 'nico', null)).toBe(2)
+    expect(unreadCount(msgs, TRAINER, ts(0))).toBe(1)
+  })
+
+  it('check-in: lo hace el cliente, lo cambia, y el entrenador solo responde', async () => {
+    await seedClient()
+    const nico = db('nico', 'nico@test.com')
+    const t = db(TRAINER)
+    const week = weekStart(new Date(2026, 11, 6)) // domingo → lunes 30/11
+    expect(week).toBe('2026-11-30')
+    expect(previousWeek(week)).toBe('2026-11-23')
+    const who = { clientId: 'nico', trainerId: TRAINER }
+    const data = { scores: { ...EMPTY_SCORES, energy: 5, stress: 1 }, weightKg: 72.5, comment: 'Buena semana' }
+    await assertSucceeds(saveCheckin(nico, who, week, data, false))
+    // Solo uno por semana: crear otra vez el mismo falla, cambiarlo funciona
+    await assertFails(saveCheckin(nico, who, week, data, false))
+    await assertSucceeds(saveCheckin(nico, who, week, { ...data, comment: 'Mejor de lo esperado' }, true))
+    const id = checkinId('nico', week)
+    await assertSucceeds(getDocs(query(collection(t, 'checkins'), where('trainerId', '==', TRAINER))))
+    // El entrenador responde, pero no cambia lo del cliente
+    await assertSucceeds(replyCheckin(t, id, 'Genial, subimos volumen.'))
+    await assertFails(updateDoc(doc(t, 'checkins', id), { comment: 'otro' }))
+    await assertFails(updateDoc(doc(nico, 'checkins', id), { reply: 'me respondo yo' }))
+    expect((await getDoc(doc(nico, 'checkins', id))).data()?.reply).toBe('Genial, subimos volumen.')
+    // Otro entrenador no lo ve; valores fuera de rango, id incorrecto o en nombre de otro, rechazados
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'checkins', id)))
+    await assertFails(saveCheckin(nico, who, '2026-11-23', { ...data, scores: { ...EMPTY_SCORES, sleep: 6 } }, false))
+    await assertFails(saveCheckin(nico, { clientId: 'nico', trainerId: OTHER_TRAINER }, '2026-11-23', data, false))
+    await assertFails(setDoc(doc(nico, 'checkins', 'nico_2026-11-16'), { ...who, week: '2026-11-23', ...data, reply: '', repliedAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+    await assertFails(saveCheckin(t, who, '2026-11-23', data, false))
+    expect(checkinScore({ ...EMPTY_SCORES, energy: 5, stress: 1 })).toBe(3.7)
+    // Acceso en pausa: no se puede hacer ni responder
+    await seedClient('disabled')
+    await assertFails(saveCheckin(nico, who, '2026-11-23', data, false))
+    await assertFails(replyCheckin(t, id, 'otra'))
+    // Se incluyen en las copias
+    const file = await exportClientData(nico, 'nico')
+    expect(file.collections.checkins).toHaveLength(1)
   })
 })

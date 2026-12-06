@@ -1123,5 +1123,90 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn() && resource.data.athleteId == uid();
     }
+    // ---------- Mensajes y check-in semanal ----------
+    // Conversación de cada cliente con su entrenador y resumen semanal del cliente con la respuesta del entrenador.
+    // Lo leen los dos. Escriben el cliente activo (a su entrenador) y el entrenador de un cliente activo.
+
+    function coachChatAllowed(clientId, trainerId) {
+      return (clientId == uid() && trainerId == myCoach() && trainerId != uid() && myAccessActive())
+        || (trainerId == uid() && calendarCoach(clientId));
+    }
+
+    match /messages/{messageId} {
+      allow get, list: if signedIn() && (resource.data.clientId == uid() || (resource.data.trainerId == uid() && isTrainer()));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['clientId', 'trainerId', 'from', 'text', 'createdAt'])
+        && request.resource.data.keys().hasAll(['clientId', 'trainerId', 'from', 'text', 'createdAt'])
+        && request.resource.data.from == uid()
+        && isStr(request.resource.data.text, 1, 1000)
+        && request.resource.data.createdAt == request.time
+        && coachChatAllowed(request.resource.data.clientId, request.resource.data.trainerId);
+      allow update: if false;
+      // Quien lo escribió puede borrarlo.
+      allow delete: if signedIn() && resource.data.from == uid();
+    }
+
+    // messageReads/{lector}_{cliente}: hasta cuándo ha leído la conversación. Solo lo ve y lo cambia el lector.
+    match /messageReads/{readId} {
+      allow get: if signedIn() && (resource == null || resource.data.readerId == uid());
+      allow list: if signedIn() && resource.data.readerId == uid();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['readerId', 'clientId', 'readAt'])
+        && request.resource.data.keys().hasAll(['readerId', 'clientId', 'readAt'])
+        && request.resource.data.readerId == uid()
+        && isStr(request.resource.data.clientId, 1, 128)
+        && readId == uid() + '_' + request.resource.data.clientId
+        && request.resource.data.readAt == request.time;
+      allow delete: if signedIn() && resource.data.readerId == uid();
+    }
+
+    function validScores(s) {
+      return s is map
+        && s.keys().hasOnly(['energy', 'sleep', 'stress', 'soreness', 'training', 'nutrition'])
+        && s.keys().hasAll(['energy', 'sleep', 'stress', 'soreness', 'training', 'nutrition'])
+        && s.energy is int && s.energy >= 1 && s.energy <= 5
+        && s.sleep is int && s.sleep >= 1 && s.sleep <= 5
+        && s.stress is int && s.stress >= 1 && s.stress <= 5
+        && s.soreness is int && s.soreness >= 1 && s.soreness <= 5
+        && s.training is int && s.training >= 1 && s.training <= 5
+        && s.nutrition is int && s.nutrition >= 1 && s.nutrition <= 5;
+    }
+
+    function validCheckin(d) {
+      return d.keys().hasOnly(['clientId', 'trainerId', 'week', 'scores', 'weightKg', 'comment', 'reply', 'repliedAt', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['clientId', 'trainerId', 'week', 'scores', 'weightKg', 'comment', 'reply', 'repliedAt', 'createdAt', 'updatedAt'])
+        && isDateStr(d.week, false)
+        && validScores(d.scores)
+        && optNum(d.weightKg, 20, 350)
+        && isStr(d.comment, 0, 1000)
+        && isStr(d.reply, 0, 1000);
+    }
+
+    // checkins/{cliente}_{lunes}: uno por semana. El cliente lo rellena y lo cambia; el entrenador solo responde.
+    match /checkins/{checkinId} {
+      allow get, list: if signedIn() && (resource.data.clientId == uid() || (resource.data.trainerId == uid() && isTrainer()));
+      allow create: if signedIn()
+        && validCheckin(request.resource.data)
+        && request.resource.data.clientId == uid()
+        && request.resource.data.trainerId == myCoach()
+        && request.resource.data.trainerId != uid()
+        && myAccessActive()
+        && checkinId == uid() + '_' + request.resource.data.week
+        && request.resource.data.reply == ''
+        && request.resource.data.repliedAt == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && validCheckin(request.resource.data)
+        && ((resource.data.clientId == uid()
+            && myAccessActive()
+            && changed().hasOnly(['scores', 'weightKg', 'comment', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time)
+          || (resource.data.trainerId == uid()
+            && calendarCoach(resource.data.clientId)
+            && changed().hasOnly(['reply', 'repliedAt'])
+            && request.resource.data.repliedAt == request.time));
+      allow delete: if signedIn() && resource.data.clientId == uid();
+    }
   }
 }
