@@ -80,6 +80,14 @@ export function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Mensajes y check-in semanal">
+        <p>
+          Los mensajes que te cruzas con tu entrenador y tus check-ins semanales (cómo valoras tu energía, descanso, estrés, molestias y
+          cumplimiento, tu peso si lo indicas y tus comentarios, con su respuesta) se guardan en Firebase, en la Unión Europea. Solo los
+          veis tú y tu entrenador. Se incluyen en la descarga de tus datos. No los uses para urgencias ni para consultas médicas.
+        </p>
+      </Section>
+
       <Section title="ALM Nutrition">
         <p>
           Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una

@@ -1,3 +1,4 @@
+import { ClientCoachPage, CoachPage } from '../features/coach/CoachPages'
 import type { ReactNode } from 'react'
 import { Navigate, createBrowserRouter, useParams } from 'react-router-dom'
 import { ErrorScreen } from './ErrorScreen'
@@ -125,6 +126,7 @@ export const router = createBrowserRouter([
       { path: 'clientes/:clientId', element: <ClientDetailPage /> },
       { path: 'clientes/:clientId/progreso', element: <ClientProgressRedirect /> },
       { path: 'clientes/:clientId/calendario', element: <ClientCalendarPage /> },
+      { path: 'clientes/:clientId/mensajes', element: <ClientCoachPage /> },
       { path: 'progreso', element: <ProgressPage /> },
       { path: 'ejercicios', element: <LibraryPage /> },
       { path: 'rutinas', element: <ProgramsPage /> },
@@ -141,6 +143,7 @@ export const router = createBrowserRouter([
       { path: 'perfil', element: <ClientProfile /> },
       { path: 'progreso', element: <ProgressPage /> },
       { path: 'calendario', element: <CalendarPage /> },
+      { path: 'entrenador', element: <CoachPage /> },
       { path: 'rendimiento', element: <PerformancePage /> },
       nutritionRoute,
       { path: 'entrenar/:sessionId', element: <WorkoutPage /> },

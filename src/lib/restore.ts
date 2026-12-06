@@ -24,7 +24,7 @@ export const RESTORABLE = [
 
 export type RestorableKey = (typeof RESTORABLE)[number]['key']
 
-export const NOT_RESTORED = 'Entrenamientos hechos, saltos y velocidad medidos con cámara, nutrición, clientes e invitaciones'
+export const NOT_RESTORED = 'Entrenamientos hechos, saltos y velocidad medidos con cámara, mensajes, check-ins, nutrición, clientes e invitaciones'
 
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024
 

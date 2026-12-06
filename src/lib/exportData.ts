@@ -77,8 +77,10 @@ export async function exportTrainerData(db: Firestore, trainerId: string, indepe
     Promise.all(clients.map((c) => getDoc(doc(db, col, c.id)).catch(() => null))).then((snaps) =>
       snaps.filter((snap) => snap?.exists()).map((snap) => ({ id: snap!.id, ...(toPlain(snap!.data()) as Record<string, unknown>) })),
     )
-  const [[clientPrivate, clientProfiles], nutrition, photos] = await Promise.all([
-    independent ? Promise.resolve([[], []]) : Promise.all([one('clientPrivate'), one('clientProfiles')]),
+  const [[clientPrivate, clientProfiles, messages, checkins], nutrition, photos] = await Promise.all([
+    independent
+      ? Promise.resolve([[], [], [], []])
+      : Promise.all([one('clientPrivate'), one('clientProfiles'), collect(db, 'messages', 'trainerId', trainerId), collect(db, 'checkins', 'trainerId', trainerId)]),
     // Su propia nutrición y sus fotos (no las de sus clientes, que son de ellos).
     exportOwnNutrition(db, trainerId),
     exportOwnPhotos(db, trainerId),
@@ -104,6 +106,8 @@ export async function exportTrainerData(db: Firestore, trainerId: string, indepe
       velocityTests,
       performanceTests,
       goals,
+      messages,
+      checkins,
       ...nutrition,
       ...photos,
     },
@@ -128,7 +132,12 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
       snap.docs.map((d) => ({ id: d.id, ...(toPlain(d.data()) as Record<string, unknown>) })),
     ),
   ])
-  const [nutrition, photos] = await Promise.all([exportOwnNutrition(db, clientId), exportOwnPhotos(db, clientId)])
+  const [nutrition, photos, messages, checkins] = await Promise.all([
+    exportOwnNutrition(db, clientId),
+    exportOwnPhotos(db, clientId),
+    collect(db, 'messages', 'clientId', clientId),
+    collect(db, 'checkins', 'clientId', clientId),
+  ])
   const one = (s: typeof user) => (s.exists() ? [{ id: s.id, ...(toPlain(s.data()) as Record<string, unknown>) }] : [])
   return {
     app: 'ALM Performance',
@@ -148,6 +157,8 @@ export async function exportClientData(db: Firestore, clientId: string): Promise
       velocityTests,
       performanceTests,
       goals,
+      messages,
+      checkins,
       ...nutrition,
       ...photos,
     },

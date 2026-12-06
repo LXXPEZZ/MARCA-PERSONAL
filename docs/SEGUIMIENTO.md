@@ -384,3 +384,17 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
     entrenador solo ve las compartidas y pierde el acceso si el cliente se desactiva. Solo el dueño sube y borra.
   - Consentimiento al subir, sección en Privacidad y fotos incluidas en «Exportar todo».
 - 126 pruebas OK (5 nuevas: restaurar, reglas de fotos y compresión). Capturas en `capturas/fotos-copia/`.
+
+## 06/12/2026 · Mensajes y check-in semanal
+
+- **Mensajes** entre el entrenador y cada cliente (tarjeta «Mensajes y check-in» en la ficha del cliente; para el
+  cliente, tarjeta «Tu entrenador» en Hoy → `/cliente/entrenador`). En vivo, con avisos de mensajes sin leer. Si el
+  cliente está desactivado se pueden leer pero no enviar. Quien escribe un mensaje lo puede borrar; no se editan.
+- **Check-in semanal**: el cliente valora del 1 al 5 energía, descanso, estrés, molestias y cumplimiento de entrenos y
+  alimentación, con peso y comentario opcionales (uno por semana, lo puede cambiar). El entrenador lo lee y responde.
+- **Panel del entrenador**: nueva tarjeta con quién le ha escrito y qué check-ins faltan por responder.
+- Colecciones nuevas `messages`, `messageReads` y `checkins` con sus reglas e índices (se crean al publicar con
+  `npm run publicar`; Firebase puede tardar unos minutos en activarlos). Incluidas en «Exportar todo» y en la
+  descarga de datos del cliente; sección nueva en Privacidad. Sin coste: Firestore del plan gratuito.
+- La persona independiente no lo tiene (no tiene entrenador).
+- 129 pruebas OK (3 nuevas). Capturas en `capturas/mensajes-checkin/`.

@@ -1,3 +1,4 @@
+import { InboxCard } from '../coach/CoachPages'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { Card, Eyebrow } from '../../components/ui/Card'
@@ -112,6 +113,8 @@ export function TrainerHome() {
           </Link>
         </Card>
       )}
+
+      {hasClients && <InboxCard trainerId={user.uid} clients={clients.data} />}
 
       {hasClients && (
         <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
