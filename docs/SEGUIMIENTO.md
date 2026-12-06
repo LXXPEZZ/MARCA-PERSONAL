@@ -356,3 +356,13 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Recorrido de 72 pantallas (3 roles, móvil y ordenador) con la versión compilada contra el emulador, guardas de rutas,
   y prueba sin conexión con la PWA. Sin fallos. Detalle y lista de comprobaciones en la app publicada en
   `docs/PRUEBAS-FINALES.md`.
+
+## 06/12/2026 · Logros y rachas (gamificación)
+
+- Pestaña **Logros** en Mi Progreso (también la ve el entrenador de cada cliente): 24 medallas bronce, plata y oro en
+  constancia (entrenos, semanas seguidas), fuerza (volumen levantado, récords batidos), rendimiento (evaluaciones y
+  mejoras), seguimiento físico (mediciones) y objetivos conseguidos; racha actual y mejor racha; récords personales por
+  ejercicio (1RM estimado) con «Nuevo» si se batió en los últimos 30 días.
+- Tarjeta en **Hoy** con la racha y el récord nuevo o el próximo logro; lleva a Logros.
+- Todo se calcula en el navegador con los datos que ya existen (`src/lib/achievements.ts`): sin colecciones ni reglas nuevas.
+- 121 pruebas OK (4 nuevas de logros).

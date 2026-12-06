@@ -17,6 +17,7 @@ import { ClientProgramView } from '../programs/ClientProgramView'
 import { useMyPrograms } from '../programs/data'
 import { ExerciseItem } from '../exercises/ExerciseItem'
 import { useSessions } from '../workout/data'
+import { StreakCard } from './StreakCard'
 import { SessionCard } from '../workout/SessionCard'
 
 export function ClientHome() {
@@ -84,6 +85,8 @@ export function ClientHome() {
           </Button>
         </Card>
       )}
+
+      {!current && !sessions.loading && <StreakCard sessions={sessions.data} base={base} />}
 
       {hasProgram && (
         <section className="flex flex-col gap-3" aria-labelledby="mi-rutina">

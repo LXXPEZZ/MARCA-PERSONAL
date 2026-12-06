@@ -15,18 +15,20 @@ import { useGoals } from './data'
 import { allPerfSeries, bodyPoints, seriesName, type ProgressContext, type ProgressData } from './derive'
 import { GoalsTab, decimalsOf, goalState } from './GoalsTab'
 import { PerformanceTab } from './PerformanceTab'
+import { AchievementsTab } from './AchievementsTab'
 import { PhysicalTab } from './PhysicalTab'
 import { ReportTab } from './ReportTab'
 import { TrainingTab } from './TrainingTab'
 import { DeltaText, Empty, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
 
-type Tab = 'resumen' | 'fisico' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'informe'
+type Tab = 'resumen' | 'fisico' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'logros' | 'informe'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'resumen', label: 'Resumen', icon: 'home' },
   { key: 'fisico', label: 'Físico', icon: 'scale' },
   { key: 'entrenamiento', label: 'Entrenamiento', icon: 'calendar' },
   { key: 'rendimiento', label: 'Rendimiento', icon: 'activity' },
   { key: 'objetivos', label: 'Objetivos', icon: 'target' },
+  { key: 'logros', label: 'Logros', icon: 'bolt' },
   { key: 'informe', label: 'Informe', icon: 'clipboard' },
 ]
 const NEVER: never[] = []
@@ -110,7 +112,7 @@ export function ProgressView({
             })}
           </div>
         </nav>
-        {tab !== 'objetivos' && <Segmented label="Periodo" value={period} onChange={(v) => set('periodo', v)} options={PERIODS} size="sm" />}
+        {tab !== 'objetivos' && tab !== 'logros' && <Segmented label="Periodo" value={period} onChange={(v) => set('periodo', v)} options={PERIODS} size="sm" />}
       </div>
 
       {error ? (
@@ -125,6 +127,8 @@ export function ProgressView({
         <TrainingTab data={data} ctx={ctx} period={period} />
       ) : tab === 'rendimiento' ? (
         <PerformanceTab data={data} ctx={ctx} period={period} />
+      ) : tab === 'logros' ? (
+        <AchievementsTab data={data} ctx={ctx} />
       ) : tab === 'informe' ? (
         <ReportTab data={data} ctx={ctx} period={period} series={series} name={name} coach={coach} />
       ) : tab === 'objetivos' ? (
