@@ -140,6 +140,17 @@ describe('panel del entrenador', () => {
     const hard = [{ id: 's', clientId: 'ana', trainerId: 't', status: 'completed', startedAt: ts(new Date(2026, 11, 2, 18)), notes: '', exercises: [exercise([set(true, 0), set(true, 1)])] }] as never
     expect(computeDashboard(clients, hard, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)).toContain('Último entreno: más al fallo de lo previsto en 1 ejercicio')
   })
+
+  it('avisa de una subida brusca de carga', () => {
+    const now = new Date(2026, 11, 3, 13)
+    const ts = (d: Date) => Timestamp.fromDate(d)
+    const clients = [{ id: 'ana', displayName: 'Ana', status: 'active', trainerId: 't', startDate: ts(new Date(2026, 9, 1)) }] as never
+    // 60 min a RPE 5 = 300 cada semana anterior; esta semana 2 × 60 min a RPE 8 = 960 (3,2 veces más).
+    const s = (d: Date, rpe: number) => ({ id: String(d.getTime()), clientId: 'ana', trainerId: 't', status: 'completed', sessionRpe: rpe, startedAt: ts(d), finishedAt: ts(new Date(d.getTime() + 3600000)), notes: '', exercises: [] })
+    const list = [s(new Date(2026, 10, 10, 18), 5), s(new Date(2026, 10, 17, 18), 5), s(new Date(2026, 10, 24, 18), 5), s(new Date(2026, 11, 1, 18), 8), s(new Date(2026, 11, 2, 18), 8)] as never
+    const texts = computeDashboard(clients, list, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)
+    expect(texts).toContain('Carga de la semana 220 % por encima de lo habitual')
+  })
 })
 
 import { newRecords } from '../src/lib/lastTime'

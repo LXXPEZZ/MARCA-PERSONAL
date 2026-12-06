@@ -1,4 +1,4 @@
-import { sessionCompliance } from './compliance'
+import { loadRatio, sessionCompliance, weeklyLoad } from './compliance'
 import type { ProgramDoc } from './programs'
 import type { ClientDoc, SessionDoc, Wellness, WithId } from './types'
 
@@ -37,7 +37,7 @@ export function wellnessWarnings(w: Wellness | undefined): string[] {
 
 export interface Attention {
   client: WithId<ClientDoc>
-  reason: 'inactive' | 'wellness' | 'noProgram' | 'plan'
+  reason: 'inactive' | 'wellness' | 'noProgram' | 'plan' | 'load'
   text: string
   /** Para ordenar: lo más urgente primero. */
   weight: number
@@ -113,6 +113,10 @@ export function computeDashboard(
       if (p.ratio < 0.7) attention.push({ client: c, reason: 'plan', text: `Último entreno: ${p.setsDone} de ${p.setsPlanned} series del plan`, weight: 35 })
       else if (harder) attention.push({ client: c, reason: 'plan', text: `Último entreno: más al fallo de lo previsto en ${harder} ${harder === 1 ? 'ejercicio' : 'ejercicios'}`, weight: 30 })
     }
+    // Subida brusca de carga (esfuerzo × minutos): esta semana un 50 % o más por encima de la media de las 3 anteriores.
+    const ratio = loadRatio(weeklyLoad(completed.filter((s) => s.clientId === c.id), 4, now))
+    if (ratio != null && ratio >= 1.5)
+      attention.push({ client: c, reason: 'load', text: `Carga de la semana ${Math.round((ratio - 1) * 100)} % por encima de lo habitual`, weight: 45 })
     if (!withActiveProgram.has(c.id)) attention.push({ client: c, reason: 'noProgram', text: 'Sin rutina activa', weight: 10 })
   }
   attention.sort((a, b) => b.weight - a.weight || a.client.displayName.localeCompare(b.client.displayName, 'es'))
