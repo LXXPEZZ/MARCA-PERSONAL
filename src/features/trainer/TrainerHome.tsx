@@ -31,7 +31,7 @@ function Stat({ label, value, loading, hint }: { label: string; value: number | 
   )
 }
 
-const reasonIcon: Record<Attention['reason'], 'history' | 'user' | 'clipboard' | 'target' | 'activity'> = { inactive: 'history', wellness: 'user', noProgram: 'clipboard', plan: 'target', load: 'activity' }
+const reasonIcon: Record<Attention['reason'], 'history' | 'user' | 'clipboard' | 'target' | 'activity' | 'calendar'> = { inactive: 'history', wellness: 'user', noProgram: 'clipboard', plan: 'target', load: 'activity', programEnded: 'calendar' }
 
 function AttentionList({ items }: { items: Attention[] }) {
   if (!items.length) {

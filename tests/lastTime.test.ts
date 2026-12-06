@@ -151,6 +151,16 @@ describe('panel del entrenador', () => {
     const texts = computeDashboard(clients, list, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)
     expect(texts).toContain('Carga de la semana 220 % por encima de lo habitual')
   })
+
+  it('avisa cuando la rutina activa ya terminó', () => {
+    const now = new Date(2026, 11, 3, 13)
+    const clients = [{ id: 'ana', displayName: 'Ana', status: 'active', trainerId: 't', startDate: Timestamp.fromDate(new Date(2026, 9, 1)) }] as never
+    const week = { name: 'S1', days: [] }
+    const prog = (startDate: string) => [{ clientId: 'ana', status: 'active', name: 'Fuerza', startDate, weeks: [week, week] }] as never
+    // 2 semanas desde el 16/11 acaban el 30/11: el 03/12 hace 3 días.
+    expect(computeDashboard(clients, [], prog('2026-11-16'), now).attention.map((a) => a.text)).toContain('La rutina «Fuerza» terminó hace 3 días: prepara la siguiente')
+    expect(computeDashboard(clients, [], prog('2026-11-25'), now).attention.some((a) => a.reason === 'programEnded')).toBe(false)
+  })
 })
 
 import { newRecords } from '../src/lib/lastTime'

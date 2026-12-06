@@ -353,6 +353,15 @@ export function currentWeekIndex(p: Pick<ProgramInput, 'startDate' | 'weeks'>, t
   return Math.min(Math.floor(days / 7), p.weeks.length - 1)
 }
 
+/** Días desde que acabó la última semana de la rutina (0 o más), o null si aún no ha acabado o no tiene fecha. */
+export function daysSinceProgramEnd(p: Pick<ProgramInput, 'startDate' | 'weeks'>, today = new Date()): number | null {
+  if (!p.startDate || !p.weeks.length) return null
+  const [y, m, d] = p.startDate.split('-').map(Number)
+  const end = new Date(y, m - 1, d + p.weeks.length * 7)
+  const days = Math.floor((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - end.getTime()) / 86400000)
+  return days >= 0 ? days : null
+}
+
 /**
  * Ejercicios por tiempo o distancia (plancha 45 s, sprint 30 m): se apuntan los segundos o los metros en lugar de
  * repeticiones. Así no se registran como «45 repeticiones» y no cuentan para la fuerza (no llevan kilos).
