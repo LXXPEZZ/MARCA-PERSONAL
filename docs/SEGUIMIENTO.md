@@ -441,3 +441,4 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 ### 07/12 · Calentamiento y discos
 
 - En cada ejercicio con kg (no por tiempo ni distancia) con carga mayor que la barra, botón «Calentamiento y discos»: series de aproximación (barra × 10, 40 % × 5, 60 % × 3, 80 % × 2, redondeadas a 2,5 kg) y qué discos poner por lado con barra de 20 kg. Código: src/lib/plates.ts, PlatesPanel.tsx; pruebas: tests/plates.test.ts.
+- Récord en directo: al marcar una serie que supera el mejor 1RM estimado anterior del ejercicio sale «¡Nuevo récord en este ejercicio!» bajo la serie (lastTime.ts: bestE1rmByExercise, isRecordSet).

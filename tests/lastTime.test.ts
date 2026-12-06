@@ -196,3 +196,13 @@ describe('ejercicios por tiempo o distancia', () => {
     expect(bike.planned).toMatchObject({ reps: '90', unit: 's' })
   })
 })
+
+describe('récord en directo', async () => {
+  const { isRecordSet } = await import('../src/lib/lastTime')
+  it('solo cuenta si supera la marca anterior', () => {
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, 110)).toBe(true)
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, 120)).toBe(false)
+    expect(isRecordSet({ done: false, weightKg: 100, reps: 5 }, 100)).toBe(false)
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, undefined)).toBe(false)
+  })
+})

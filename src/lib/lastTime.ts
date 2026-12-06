@@ -125,7 +125,8 @@ export interface NewRecord {
  * Récords nuevos de este entreno: ejercicios en los que el 1RM estimado de la mejor serie (1 a 12 repeticiones)
  * supera al mejor de todos los entrenos anteriores. La primera vez que se hace un ejercicio no cuenta como récord.
  */
-export function newRecords(exercises: SessionExercise[], sessions: Sess[], excludeId?: string): NewRecord[] {
+/** Mejor 1RM estimado de cada ejercicio (por su nombre real) en los entrenos terminados. */
+export function bestE1rmByExercise(sessions: Sess[], excludeId?: string): Map<string, number> {
   const best = new Map<string, number>()
   for (const s of sessions) {
     if (s.status !== 'completed' || s.id === excludeId) continue
@@ -137,6 +138,17 @@ export function newRecords(exercises: SessionExercise[], sessions: Sess[], exclu
       }
     }
   }
+  return best
+}
+
+/** Si esta serie supera la mejor marca anterior (1RM estimado). Sin marca anterior no cuenta como récord. */
+export function isRecordSet(set: { done: boolean; weightKg: number | null; reps: number | null }, previous: number | undefined): boolean {
+  if (!previous || !set.done || !(set.weightKg && set.weightKg > 0) || !set.reps || set.reps > 12) return false
+  return estimate1RM(set.weightKg, set.reps) > previous + 0.01
+}
+
+export function newRecords(exercises: SessionExercise[], sessions: Sess[], excludeId?: string): NewRecord[] {
+  const best = bestE1rmByExercise(sessions, excludeId)
   const out: NewRecord[] = []
   for (const e of exercises) {
     const k = exerciseKey(e.name)

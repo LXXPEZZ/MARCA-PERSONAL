@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { exerciseKey } from '../../lib/progress'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
@@ -12,7 +13,7 @@ import type { SessionExercise, SetLog, Wellness } from '../../lib/types'
 import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession, useSessions } from './data'
-import { lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
+import { bestE1rmByExercise, isRecordSet, lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
 import { PlatesPanel } from './PlatesPanel'
 import { BAR_KG } from '../../lib/plates'
@@ -58,11 +59,14 @@ function SetRow({
   unit,
   weightHint,
   useRir,
+  record,
   onChange,
   onDone,
 }: {
   index: number
   set: SetLog
+  /** La serie supera la mejor marca anterior del ejercicio. */
+  record?: boolean
   plannedReps: string
   /** Segundos o metros en lugar de repeticiones (ejercicios por tiempo o distancia). */
   unit?: 's' | 'm'
@@ -142,6 +146,11 @@ function SetRow({
           + Observación
         </button>
       )}
+      {record && (
+        <p className="ml-9 flex items-center gap-1 text-xs font-semibold text-success" role="status">
+          <Icon name="bolt" size={14} /> ¡Nuevo récord en este ejercicio!
+        </p>
+      )}
     </li>
   )
 }
@@ -151,6 +160,7 @@ function ExerciseBlock({
   index,
   last,
   suggestion,
+  best,
   onChange,
   onSetDone,
 }: {
@@ -158,6 +168,8 @@ function ExerciseBlock({
   index: number
   last: LastTime | null
   suggestion: Suggestion | null
+  /** Mejor 1RM estimado anterior de este ejercicio. */
+  best?: number
   onChange: (e: SessionExercise) => void
   onSetDone: (setIndex: number) => void
 }) {
@@ -232,7 +244,7 @@ function ExerciseBlock({
               aria-expanded={showPlates}
               className="flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-medium hover:border-faint"
             >
-              <Icon name="up" size={14} className="text-accent" />
+              <Icon name="plate" size={14} className="text-accent" />
               {showPlates ? 'Ocultar calentamiento' : 'Calentamiento y discos'}
             </button>
           )}
@@ -251,7 +263,7 @@ function ExerciseBlock({
         </div>
         <ol className="flex flex-col gap-2">
           {exercise.sets.map((s, i) => (
-            <SetRow key={i} index={i} set={s} plannedReps={p.reps} unit={p.unit} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={() => onSetDone(i)} />
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} unit={p.unit} weightHint={weightHint} useRir={useRir} record={isRecordSet(s, best)} onChange={(v) => setAt(i, v)} onDone={() => onSetDone(i)} />
           ))}
         </ol>
         <div className="mt-3 flex gap-2">
@@ -309,6 +321,8 @@ export function WorkoutPage() {
   const timer = useRef<number | undefined>(undefined)
   // Pantalla encendida mientras se entrena, para ver el descanso sin desbloquear el móvil.
   useWakeLock(!!session.data)
+  // Mejores marcas anteriores, para avisar en directo de un récord.
+  const bests = useMemo(() => bestE1rmByExercise(history.data, sessionId), [history.data, sessionId])
   const latest = useRef<SessionProgress | null>(null)
 
   // Se carga una vez desde el servidor (o desde el móvil si no hay conexión); luego manda lo que escribe el cliente.
@@ -433,6 +447,7 @@ export function WorkoutPage() {
             index={i}
             last={last}
             suggestion={suggestLoad(last, e.planned)}
+            best={bests.get(exerciseKey(e.name))}
             onChange={(v) => updateExercise(i, v)}
             onSetDone={(s) => onSetDone(i, s)}
           />
