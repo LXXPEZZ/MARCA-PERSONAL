@@ -424,3 +424,10 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 - Superseries y circuitos (A1, A2…): sin descanso entre ejercicios del bloque.
 - Ejercicios por tiempo o distancia: se apuntan segundos o metros (no cuentan como repeticiones ni para la fuerza).
 - «Ejercicios» de la ficha pasa a «Ejercicios sueltos» (lo planificado va en Rutinas).
+
+### 07/12 · Temporizador de descanso tras cada serie
+
+- Al marcar una serie como hecha salta siempre la cuenta atrás. Usa el descanso de la rutina; si la rutina no lo indica, usa el último que el cliente eligió en ese móvil (90 s la primera vez).
+- Pita 3 s antes y al acabar (sonido generado por el navegador, sin archivos) y vibra. Barra de progreso, −15/+15, botones 1:00/1:30/2:00/3:00 y «Siguiente: ejercicio · serie X de Y».
+- No salta entre ejercicios de una superserie (A1, A2…) ni tras la última serie del entreno. Se cierra solo 20 s después de terminar.
+- Código: src/lib/rest.ts, src/lib/restSound.ts, src/features/workout/RestTimer.tsx. Pruebas: tests/rest.test.ts.

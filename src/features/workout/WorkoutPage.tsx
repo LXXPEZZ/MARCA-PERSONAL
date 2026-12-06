@@ -7,13 +7,15 @@ import { Spinner } from '../../components/ui/Spinner'
 import { errorMessage } from '../../lib/errors'
 import { parseVideoUrl } from '../../lib/exercises'
 import { db } from '../../lib/firebase'
-import { EMPTY_WELLNESS, discardSession, emptySet, finishSession, parseRestSeconds, saveSessionProgress, sessionSummary, type SessionProgress } from '../../lib/sessions'
+import { EMPTY_WELLNESS, discardSession, emptySet, finishSession, saveSessionProgress, sessionSummary, type SessionProgress } from '../../lib/sessions'
 import type { SessionExercise, SetLog, Wellness } from '../../lib/types'
 import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession, useSessions } from './data'
 import { lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
+import { unlockRestSound } from '../../lib/restSound'
+import { nextPending, rememberRest, rememberedRest, restFor, skipsRest } from '../../lib/rest'
 import { SessionRpePicker } from './SessionRpe'
 import { useAthlete } from '../auth/AuthProvider'
 
@@ -154,7 +156,7 @@ function ExerciseBlock({
   last: LastTime | null
   suggestion: Suggestion | null
   onChange: (e: SessionExercise) => void
-  onSetDone: () => void
+  onSetDone: (setIndex: number) => void
 }) {
   const [showVideo, setShowVideo] = useState(false)
   // Peso propuesto: lo que mandó el entrenador va primero; si no mandó kilos, la sugerencia de la última vez.
@@ -230,7 +232,7 @@ function ExerciseBlock({
         </div>
         <ol className="flex flex-col gap-2">
           {exercise.sets.map((s, i) => (
-            <SetRow key={i} index={i} set={s} plannedReps={p.reps} unit={p.unit} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} unit={p.unit} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={() => onSetDone(i)} />
           ))}
         </ol>
         <div className="mt-3 flex gap-2">
@@ -279,7 +281,7 @@ export function WorkoutPage() {
   const [notes, setNotes] = useState('')
   const [wellness, setWellness] = useState<Wellness>(EMPTY_WELLNESS)
   const [error, setError] = useState<string | null>(null)
-  const [rest, setRest] = useState<{ seconds: number; key: number } | null>(null)
+  const [rest, setRest] = useState<{ seconds: number; fromPlan: boolean; next: string; key: number } | null>(null)
   const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
   const [sessionRpe, setSessionRpe] = useState<number | null>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -345,13 +347,15 @@ export function WorkoutPage() {
     scheduleSave({ exercises: next, notes, wellness })
   }
 
-  function onSetDone(i: number) {
+  function onSetDone(i: number, s: number) {
+    unlockRestSound()
     // Superseries y circuitos (A1, A2…): entre ejercicios del mismo bloque no hay descanso; se descansa al acabar la vuelta.
-    const block = (name: string) => /^([A-Z])\d{1,2}\.\s/.exec(name)?.[1]
-    const here = block(exercises![i].name)
-    if (here && i + 1 < exercises!.length && block(exercises![i + 1].name) === here) return
-    const secs = parseRestSeconds(exercises![i].planned.rest)
-    if (secs) setRest({ seconds: secs, key: Date.now() })
+    if (skipsRest(exercises!, i)) return
+    const next = nextPending(exercises!, i, s)
+    // Con todo hecho no hace falta descanso.
+    if (!next) return setRest(null)
+    const r = restFor(exercises![i].planned.rest, rememberedRest())
+    setRest({ seconds: r.seconds, fromPlan: r.fromPlan, next: next.label, key: Date.now() })
   }
 
   function onFinish() {
@@ -370,7 +374,7 @@ export function WorkoutPage() {
   }
 
   return (
-    <div className="flex flex-col gap-5 pb-16">
+    <div className={`flex flex-col gap-5 ${rest ? 'pb-44' : 'pb-16'}`}>
       <header className="flex flex-col gap-1">
         <Link to={base} className="flex items-center gap-1 text-sm text-muted hover:text-fg">
           <Icon name="back" size={16} />
@@ -399,7 +403,7 @@ export function WorkoutPage() {
             last={last}
             suggestion={suggestLoad(last, e.planned)}
             onChange={(v) => updateExercise(i, v)}
-            onSetDone={() => onSetDone(i)}
+            onSetDone={(s) => onSetDone(i, s)}
           />
         )
       })}
@@ -457,7 +461,15 @@ export function WorkoutPage() {
         </div>
       )}
 
-      {rest && <RestTimer key={rest.key} seconds={rest.seconds} onClose={() => setRest(null)} />}
+      {rest && (
+        <RestTimer
+          key={rest.key}
+          seconds={rest.seconds}
+          next={rest.next}
+          onClose={() => setRest(null)}
+          onDurationChange={(secs) => !rest.fromPlan && rememberRest(secs)}
+        />
+      )}
     </div>
   )
 }
