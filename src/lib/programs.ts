@@ -353,6 +353,36 @@ export function currentWeekIndex(p: Pick<ProgramInput, 'startDate' | 'weeks'>, t
   return Math.min(Math.floor(days / 7), p.weeks.length - 1)
 }
 
+/**
+ * Ejercicios por tiempo o distancia (plancha 45 s, sprint 30 m): se apuntan los segundos o los metros en lugar de
+ * repeticiones. Así no se registran como «45 repeticiones» y no cuentan para la fuerza (no llevan kilos).
+ */
+function unitOf(e: ProgramExercise): { unit?: 's' | 'm' } {
+  if (e.reps) return {}
+  if (e.duration) return { unit: 's' }
+  if (e.distance) return { unit: 'm' }
+  return {}
+}
+
+/** «45 s» → «45», «1 min» → «60», «1:30» → «90», «30 m» → «30» (para proponerlo al apuntar la serie). */
+function timeOrDistance(e: ProgramExercise): string {
+  if (e.duration) {
+    const t = e.duration.trim().toLowerCase().replace(',', '.')
+    const mmss = /^(\d+):(\d{1,2})$/.exec(t)
+    if (mmss) return String(Number(mmss[1]) * 60 + Number(mmss[2]))
+    const n = /(\d+(?:\.\d+)?)/.exec(t)
+    if (!n) return ''
+    return String(Math.round(/min|'/.test(t) ? Number(n[1]) * 60 : Number(n[1])))
+  }
+  if (e.distance) {
+    const t = e.distance.trim().toLowerCase().replace(',', '.')
+    const n = /(\d+(?:\.\d+)?)/.exec(t)
+    if (!n) return ''
+    return String(Math.round(/km/.test(t) ? Number(n[1]) * 1000 : Number(n[1])))
+  }
+  return ''
+}
+
 /** Pasa un día de la rutina al formato del modo entrenamiento (copia: el historial no cambia si luego se edita). */
 export function dayToSessionExercises(day: ProgramDay, setsFor: (sets: string) => number, emptySet: () => SessionExercise['sets'][number]) {
   const list: SessionExercise[] = []
@@ -377,7 +407,7 @@ export function dayToSessionExercises(day: ProgramDay, setsFor: (sets: string) =
         exerciseId: e.id,
         name: `${label}. ${e.name}`,
         videoUrl: e.videoUrl,
-        planned: { sets: e.sets || b.rounds, reps: e.reps, rest: e.rest || b.rest, notes, ...(e.rir ? { rir: e.rir } : {}), ...(e.rpe ? { rpe: e.rpe } : {}), ...(e.load ? { load: e.load } : {}) },
+        planned: { sets: e.sets || b.rounds, reps: e.reps || timeOrDistance(e), rest: e.rest || b.rest, notes, ...(e.rir ? { rir: e.rir } : {}), ...(e.rpe ? { rpe: e.rpe } : {}), ...(e.load ? { load: e.load } : {}), ...unitOf(e) },
         notes: '',
         sets: Array.from({ length: setsFor(e.sets || b.rounds) }, emptySet),
       })

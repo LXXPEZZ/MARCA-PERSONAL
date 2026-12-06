@@ -50,6 +50,7 @@ function SetRow({
   index,
   set,
   plannedReps,
+  unit,
   weightHint,
   useRir,
   onChange,
@@ -58,6 +59,8 @@ function SetRow({
   index: number
   set: SetLog
   plannedReps: string
+  /** Segundos o metros en lugar de repeticiones (ejercicios por tiempo o distancia). */
+  unit?: 's' | 'm'
   /** Peso que se propone (el mandado o el sugerido). Se ve en gris y se apunta al marcar la serie si no se escribe otro. */
   weightHint: number | null
   useRir: boolean
@@ -70,7 +73,7 @@ function SetRow({
       <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] items-center gap-2">
         <span className="text-center text-sm font-semibold text-faint">{index + 1}</span>
         <NumberCell label={`Peso serie ${index + 1}`} placeholder={weightHint != null ? String(weightHint).replace('.', ',') : 'kg'} max={1000} value={set.weightKg} onChange={(v) => onChange({ ...set, weightKg: v })} />
-        <NumberCell label={`Repeticiones serie ${index + 1}`} placeholder={plannedReps || 'reps'} max={500} value={set.reps} onChange={(v) => onChange({ ...set, reps: v == null ? null : Math.round(v) })} />
+        <NumberCell label={`${unit === 's' ? 'Segundos' : unit === 'm' ? 'Metros' : 'Repeticiones'} serie ${index + 1}`} placeholder={plannedReps || (unit === 's' ? 's' : unit === 'm' ? 'm' : 'reps')} max={unit ? 100000 : 500} value={set.reps} onChange={(v) => onChange({ ...set, reps: v == null ? null : Math.round(v) })} />
         {useRir ? (
           <select
             aria-label={`Repeticiones en recámara serie ${index + 1}`}
@@ -104,7 +107,7 @@ function SetRow({
           onClick={() => {
             const done = !set.done
             // Si no escribió las repeticiones y el plan dice un número fijo, se da por hecho lo planificado.
-            const planned = /^\d{1,3}$/.test(plannedReps.trim()) ? Number(plannedReps.trim()) : null
+            const planned = /^\d{1,5}$/.test(plannedReps.trim()) ? Number(plannedReps.trim()) : null
             onChange({
               ...set,
               done,
@@ -193,7 +196,7 @@ function ExerciseBlock({
             <span className="font-semibold">Última vez</span>
             <span className="text-faint"> · {last.date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span>
           </p>
-          <p className="tabular-nums text-muted">{lastTimeText(last)}</p>
+          <p className="tabular-nums text-muted">{lastTimeText(last, p.unit)}</p>
           {suggestion && mandated == null && (
             <p className={suggestion.action === 'up' ? 'text-success' : 'text-muted'}>
               {suggestion.action === 'up' && <Icon name="up" size={14} className="mr-1 inline" />}
@@ -220,13 +223,13 @@ function ExerciseBlock({
         <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] gap-2 pb-1 text-center text-[11px] font-medium uppercase tracking-wide text-faint">
           <span>#</span>
           <span>Kg</span>
-          <span>Reps</span>
+          <span>{p.unit === 's' ? 'Seg.' : p.unit === 'm' ? 'Metros' : 'Reps'}</span>
           <span>{useRir ? 'RIR' : 'RPE'}</span>
           <span>Hecha</span>
         </div>
         <ol className="flex flex-col gap-2">
           {exercise.sets.map((s, i) => (
-            <SetRow key={i} index={i} set={s} plannedReps={p.reps} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} unit={p.unit} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
           ))}
         </ol>
         <div className="mt-3 flex gap-2">
@@ -342,6 +345,10 @@ export function WorkoutPage() {
   }
 
   function onSetDone(i: number) {
+    // Superseries y circuitos (A1, A2…): entre ejercicios del mismo bloque no hay descanso; se descansa al acabar la vuelta.
+    const block = (name: string) => /^([A-Z])\d{1,2}\.\s/.exec(name)?.[1]
+    const here = block(exercises![i].name)
+    if (here && i + 1 < exercises!.length && block(exercises![i + 1].name) === here) return
     const secs = parseRestSeconds(exercises![i].planned.rest)
     if (secs) setRest({ seconds: secs, key: Date.now() })
   }

@@ -172,3 +172,27 @@ describe('hoy toca', () => {
     expect(nextDay(program, [done('Fuerza · Día A', '2026-12-01'), done('Fuerza · Día B', '2026-12-02')], NOW)).toBe('week-done')
   })
 })
+
+import { dayToSessionExercises, emptyExercise } from '../src/lib/programs'
+import { emptySet, plannedSetCount } from '../src/lib/sessions'
+
+describe('ejercicios por tiempo o distancia', () => {
+  it('apunta segundos o metros en lugar de repeticiones y propone lo planificado', () => {
+    const day = {
+      id: 'd',
+      name: 'Día',
+      notes: '',
+      blocks: [
+        { id: 'b1', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Plancha', sets: '3', duration: '45 s' })] },
+        { id: 'b2', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Sprint', sets: '6', distance: '30 m' })] },
+        { id: 'b3', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Remo', sets: '3', reps: '10', duration: '1 min' })] },
+        { id: 'b4', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Bici', sets: '1', duration: '1:30' })] },
+      ],
+    } as never
+    const [plank, sprint, row, bike] = dayToSessionExercises(day, plannedSetCount, emptySet)
+    expect(plank.planned).toMatchObject({ reps: '45', unit: 's' })
+    expect(sprint.planned).toMatchObject({ reps: '30', unit: 'm' })
+    expect(row.planned.unit).toBeUndefined()
+    expect(bike.planned).toMatchObject({ reps: '90', unit: 's' })
+  })
+})

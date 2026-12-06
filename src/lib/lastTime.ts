@@ -30,6 +30,7 @@ export interface LastTime {
 
 /** Últimas series hechas (con peso y repeticiones) de ese ejercicio, en el entreno terminado más reciente. */
 export function lastTimeFor(sessions: Sess[], name: string, excludeId?: string): LastTime | null {
+  // (Si el ejercicio es por tiempo o distancia, «reps» son segundos o metros: ver `unit` en lo planificado.)
   const key = exerciseKey(name)
   if (!key) return null
   const sorted = sessions
@@ -106,8 +107,9 @@ export function suggestLoad(last: LastTime | null, planned: SessionExercise['pla
 }
 
 /** «100 × 5 · 100 × 5 · 97,5 × 4» (con RIR si lo hay). */
-export function lastTimeText(last: LastTime): string {
-  return last.sets.map((s) => `${s.kg > 0 ? `${fmt(s.kg)} × ` : ''}${s.reps}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ')
+export function lastTimeText(last: LastTime, unit?: 's' | 'm'): string {
+  const u = unit === 's' ? ' s' : unit === 'm' ? ' m' : ''
+  return last.sets.map((s) => `${s.kg > 0 ? `${fmt(s.kg)} × ` : ''}${s.reps}${u}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ')
 }
 
 export interface NewRecord {

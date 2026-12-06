@@ -53,8 +53,11 @@ export function ClientExercisesPanel({ clientId, trainerId, clientName }: { clie
     <Card className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Ejercicios</h2>
-          <p className="mt-1 text-sm text-muted">{clientName} los ve en su app, en este orden y con su vídeo.</p>
+          <h2 className="text-lg font-bold">Ejercicios sueltos</h2>
+          <p className="mt-1 text-sm text-muted">
+            Extras fuera de la rutina (movilidad, prevención, trabajo en casa). {clientName} los ve en «Hoy» con su vídeo.
+            Para planificar semanas y días, usa Rutinas.
+          </p>
         </div>
         {!adding && !picking && (
           <div className="flex flex-wrap gap-2">
