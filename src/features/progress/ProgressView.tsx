@@ -16,15 +16,17 @@ import { allPerfSeries, bodyPoints, seriesName, type ProgressContext, type Progr
 import { GoalsTab, decimalsOf, goalState } from './GoalsTab'
 import { PerformanceTab } from './PerformanceTab'
 import { AchievementsTab } from './AchievementsTab'
+import { PhotosTab } from './PhotosTab'
 import { PhysicalTab } from './PhysicalTab'
 import { ReportTab } from './ReportTab'
 import { TrainingTab } from './TrainingTab'
 import { DeltaText, Empty, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
 
-type Tab = 'resumen' | 'fisico' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'logros' | 'informe'
+type Tab = 'resumen' | 'fisico' | 'fotos' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'logros' | 'informe'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'resumen', label: 'Resumen', icon: 'home' },
   { key: 'fisico', label: 'Físico', icon: 'scale' },
+  { key: 'fotos', label: 'Fotos', icon: 'user' },
   { key: 'entrenamiento', label: 'Entrenamiento', icon: 'calendar' },
   { key: 'rendimiento', label: 'Rendimiento', icon: 'activity' },
   { key: 'objetivos', label: 'Objetivos', icon: 'target' },
@@ -112,7 +114,7 @@ export function ProgressView({
             })}
           </div>
         </nav>
-        {tab !== 'objetivos' && tab !== 'logros' && <Segmented label="Periodo" value={period} onChange={(v) => set('periodo', v)} options={PERIODS} size="sm" />}
+        {tab !== 'objetivos' && tab !== 'logros' && tab !== 'fotos' && <Segmented label="Periodo" value={period} onChange={(v) => set('periodo', v)} options={PERIODS} size="sm" />}
       </div>
 
       {error ? (
@@ -127,6 +129,8 @@ export function ProgressView({
         <TrainingTab data={data} ctx={ctx} period={period} />
       ) : tab === 'rendimiento' ? (
         <PerformanceTab data={data} ctx={ctx} period={period} />
+      ) : tab === 'fotos' ? (
+        <PhotosTab ctx={ctx} />
       ) : tab === 'logros' ? (
         <AchievementsTab data={data} ctx={ctx} />
       ) : tab === 'informe' ? (

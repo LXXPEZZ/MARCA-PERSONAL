@@ -366,3 +366,21 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
 - Tarjeta en **Hoy** con la racha y el récord nuevo o el próximo logro; lleva a Logros.
 - Todo se calcula en el navegador con los datos que ya existen (`src/lib/achievements.ts`): sin colecciones ni reglas nuevas.
 - 121 pruebas OK (4 nuevas de logros).
+
+## 06/12/2026 · Restaurar copia y fotos de progreso
+
+- **Restaurar una copia** (Panel del entrenador y Perfil de la persona independiente): elige un archivo de «Exportar todo»
+  de la misma cuenta, enseña qué se añadiría y solo escribe al confirmar. **Solo añade lo que falta**: nunca cambia ni
+  borra nada. Restaura biblioteca, rutinas, ejercicios de clientes, medidas, pruebas de rendimiento, objetivos y notas
+  privadas. No restaura entrenamientos hechos ni saltos/velocidad con cámara (las reglas solo dejan crearlos en el
+  momento), nutrición, clientes ni invitaciones. Lo de clientes ya no vinculados se descarta. `src/lib/restore.ts`.
+- **Fotos de progreso** (pestaña «Fotos» de Mi Progreso): hacer o elegir foto, fecha, postura, nota, galería por fecha y
+  comparador antes/después de la misma postura.
+  - Gratis en Spark: Cloud Storage exige Blaze, así que cada foto se reduce en el móvil (JPEG, 1080 px, < 550 KB, sin
+    datos EXIF como el GPS) y se guarda en Firestore en dos colecciones: `progressPhotos` (datos) y
+    `progressPhotoImages` (imagen, solo se descarga al verla). Cuenta para la cuota gratuita de 1 GB de Firestore
+    (unas 2.000-4.000 fotos en total).
+  - Privadas por defecto: el cliente decide foto a foto si la ve su entrenador (y puede dejar de compartirla). El
+    entrenador solo ve las compartidas y pierde el acceso si el cliente se desactiva. Solo el dueño sube y borra.
+  - Consentimiento al subir, sección en Privacidad y fotos incluidas en «Exportar todo».
+- 126 pruebas OK (5 nuevas: restaurar, reglas de fotos y compresión). Capturas en `capturas/fotos-copia/`.

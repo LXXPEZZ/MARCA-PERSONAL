@@ -30,6 +30,8 @@ import { estimateFps, jumpErrorCm, jumpHeightCm, realFlightMs } from '../src/lib
 import { addJumpTest, addVelocityTest } from '../src/lib/jumpTests'
 import { computeVelocity, estimate1RM, linearRegression, matchTemplate, pxPerMeter } from '../src/lib/velocity'
 import { countRecords, exportClientData, exportTrainerData } from '../src/lib/exportData'
+import { applyRestore, checkBackup, planRestore } from '../src/lib/restore'
+import { addProgressPhoto, deleteProgressPhoto, loadPhotoImage, updateProgressPhoto } from '../src/lib/photos'
 import { EMPTY_LIBRARY_EXERCISE, addLibraryExercise, filterLibrary, missingFromLibrary, updateLibraryExercise } from '../src/lib/library'
 import { claimInvite, createInvite, formatCode, generateInviteCode, generateShortCode, parseInviteInput } from '../src/lib/invites'
 import { computeDashboard } from '../src/lib/dashboard'
@@ -1696,5 +1698,110 @@ describe('Calendario', () => {
     await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'disabled', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
     await assertFails(getDoc(doc(db(TRAINER), 'activityCalendars', 'nico')))
     await assertFails(saveCalendar(nico, 'nico', week, []))
+  })
+})
+
+describe('Restaurar copia', () => {
+  it('añade solo lo que falta, sin pisar lo que hay, y rechaza copias de otra cuenta', async () => {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status: 'active', startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+    const t = db(TRAINER)
+    const hip = { ...EMPTY_LIBRARY_EXERCISE, name: 'Hip thrust', region: 'lower' as const, muscleGroups: ['glutes' as const], goals: ['strength' as const], videoUrl: '' }
+    const keep = await addLibraryExercise(t, TRAINER, hip)
+    const gone = await addLibraryExercise(t, TRAINER, { ...hip, name: 'Sentadilla' })
+    const m = await addMeasurement(t, TRAINER, 'nico', { date: '2026-11-01', weightKg: 80, heightCm: null, waistCm: null, hipCm: null, chestCm: null, armCm: null, thighCm: null, skinfolds: EMPTY_SKINFOLDS, notes: '' })
+    await setDoc(doc(t, 'clientPrivate', 'nico'), { trainerId: TRAINER, notes: 'Nota original', updatedAt: serverTimestamp() })
+    const backup = await exportTrainerData(t, TRAINER)
+
+    // Se borra por error la sentadilla y la medida, y se cambia la nota.
+    await deleteDoc(doc(t, 'exerciseLibrary', gone))
+    await deleteDoc(doc(t, 'bodyMeasurements', m.id))
+    await setDoc(doc(t, 'clientPrivate', 'nico'), { trainerId: TRAINER, notes: 'Nota nueva', updatedAt: serverTimestamp() })
+    await updateLibraryExercise(t, keep, { ...hip, cues: 'Cambiado después de la copia' })
+
+    const check = checkBackup(JSON.parse(JSON.stringify(backup)), TRAINER, 'trainer')
+    if ('error' in check) throw new Error(check.error)
+    const current = await exportTrainerData(t, TRAINER)
+    const plan = planRestore(check.file, current, new Set(['nico']), TRAINER)
+    expect(plan.rows.find((r) => r.key === 'exerciseLibrary')).toMatchObject({ existing: 1 })
+    expect(plan.total).toBe(2)
+    expect(await applyRestore(t, plan, TRAINER)).toEqual({ added: 2, failed: 0 })
+
+    const lib = await getDoc(doc(t, 'exerciseLibrary', gone))
+    expect(lib.data()?.name).toBe('Sentadilla')
+    expect((await getDoc(doc(t, 'bodyMeasurements', m.id))).data()).toMatchObject({ date: '2026-11-01', weightKg: 80, clientId: 'nico' })
+    expect((await getDoc(doc(t, 'exerciseLibrary', keep))).data()?.cues).toBe('Cambiado después de la copia')
+    expect((await getDoc(doc(t, 'clientPrivate', 'nico'))).data()?.notes).toBe('Nota nueva')
+
+    // Segunda vez: no falta nada.
+    expect(planRestore(check.file, await exportTrainerData(t, TRAINER), new Set(['nico']), TRAINER).total).toBe(0)
+    // Copia de otra cuenta o de otro tipo
+    expect(checkBackup({ ...backup, ownerId: OTHER_TRAINER }, TRAINER, 'trainer')).toHaveProperty('error')
+    expect(checkBackup({ ...backup, scope: 'independent' }, TRAINER, 'trainer')).toHaveProperty('error')
+    expect(checkBackup({ hola: 1 }, TRAINER, 'trainer')).toHaveProperty('error')
+    // Otro entrenador no puede usar la copia para escribir en los clientes de Aaron
+    const other = planRestore(check.file, { ...current, collections: { ...current.collections, bodyMeasurements: [] } }, new Set(['nico']), OTHER_TRAINER)
+    const r = await applyRestore(db(OTHER_TRAINER), other, OTHER_TRAINER)
+    expect(r.failed).toBeGreaterThan(0)
+  })
+})
+
+describe('Fotos de progreso', () => {
+  const img = { dataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(2000), width: 600, height: 800 }
+  const meta = { date: '2026-12-01', pose: 'front' as const, notes: '', shared: false }
+
+  async function seedClient(status = 'active') {
+    await seed('users/nico', { role: 'client', displayName: 'nico', email: 'nico@test.com', createdAt: Timestamp.now() })
+    await seed('clients/nico', { trainerId: TRAINER, displayName: 'nico', email: 'nico@test.com', status, startDate: Timestamp.now(), goals: '', equipment: '', timezone: 'Europe/Madrid', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })
+  }
+
+  it('solo las sube su dueño; el entrenador ve solo las compartidas de un cliente activo', async () => {
+    await seedClient()
+    const nico = db('nico', 'nico@test.com')
+    const priv = await addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, meta, img)
+    const pub = await addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, { ...meta, pose: 'side', shared: true }, img)
+    await assertSucceeds(getDocs(query(collection(nico, 'progressPhotos'), where('athleteId', '==', 'nico'))))
+    expect(await loadPhotoImage(nico, priv)).toBe(img.dataUrl)
+
+    const t = db(TRAINER)
+    const shared = await assertSucceeds(getDocs(query(collection(t, 'progressPhotos'), where('athleteId', '==', 'nico'), where('trainerId', '==', TRAINER), where('shared', '==', true))))
+    expect(shared.docs.map((d) => d.id)).toEqual([pub])
+    await assertSucceeds(getDoc(doc(t, 'progressPhotoImages', pub)))
+    await assertFails(getDoc(doc(t, 'progressPhotoImages', priv)))
+    await assertFails(getDocs(query(collection(t, 'progressPhotos'), where('athleteId', '==', 'nico'))))
+    await assertFails(getDoc(doc(db(OTHER_TRAINER), 'progressPhotoImages', pub)))
+    // El entrenador no puede subir, cambiar ni borrar fotos de su cliente
+    await assertFails(addProgressPhoto(t, { athleteId: 'nico', trainerId: TRAINER }, meta, img))
+    await assertFails(updateProgressPhoto(t, pub, { shared: false }))
+    await assertFails(deleteProgressPhoto(t, pub))
+
+    // Deja de compartir: el entrenador ya no la ve
+    await assertSucceeds(updateProgressPhoto(nico, pub, { shared: false }))
+    await assertFails(getDoc(doc(t, 'progressPhotoImages', pub)))
+    await assertSucceeds(updateProgressPhoto(nico, pub, { shared: true }))
+    // Cliente desactivado: el entrenador deja de verla y él no puede subir más
+    await seedClient('disabled')
+    await assertFails(getDoc(doc(t, 'progressPhotoImages', pub)))
+    await assertFails(addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, meta, img))
+    // Su dueño la borra del todo
+    await assertSucceeds(deleteProgressPhoto(nico, pub))
+    expect(await loadPhotoImage(nico, pub)).toBeNull()
+  })
+
+  it('rechaza fotos sin imagen, de otro, con otro entrenador o demasiado grandes', async () => {
+    await seedClient()
+    const nico = db('nico', 'nico@test.com')
+    await assertFails(addProgressPhoto(nico, { athleteId: 'nico', trainerId: OTHER_TRAINER }, meta, img))
+    await assertFails(addProgressPhoto(nico, { athleteId: 'otro', trainerId: TRAINER }, meta, img))
+    await assertFails(addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, meta, { ...img, dataUrl: 'data:image/png;base64,AAAA' }))
+    await assertFails(addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, meta, { ...img, dataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(760000) }))
+    await assertFails(addProgressPhoto(nico, { athleteId: 'nico', trainerId: TRAINER }, { ...meta, date: 'ayer' }, img))
+    // Solo los datos, sin la imagen
+    await assertFails(
+      setDoc(doc(nico, 'progressPhotos', 'suelta'), { athleteId: 'nico', trainerId: TRAINER, ...meta, width: 1, height: 1, bytes: 10, createdAt: serverTimestamp() }),
+    )
+    // Una persona independiente es su propia entrenadora
+    await seed('users/ana', { role: 'independent', displayName: 'ana', email: 'ana@test.com', createdAt: Timestamp.now() })
+    await assertSucceeds(addProgressPhoto(db('ana', 'ana@test.com'), { athleteId: 'ana', trainerId: 'ana' }, meta, img))
   })
 })

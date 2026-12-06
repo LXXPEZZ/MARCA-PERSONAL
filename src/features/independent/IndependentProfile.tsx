@@ -14,6 +14,7 @@ import { todayISO } from '../../lib/measurements'
 import type { ClientDoc, ClientLevel } from '../../lib/types'
 import { logout, useAuth } from '../auth/AuthProvider'
 import { ExportCard } from '../backup/ExportCard'
+import { RestoreCard } from '../backup/RestoreCard'
 import { MeasurementsPanel } from '../measurements/MeasurementsPanel'
 
 interface Goals {
@@ -61,6 +62,7 @@ export function IndependentProfile() {
         <Notice tone="error">No se ha podido cargar tu ficha. Revisa tu conexión.</Notice>
       )}
       <ExportCard scope="independent" uid={user.uid} />
+      <RestoreCard scope="independent" uid={user.uid} />
       <Button variant="secondary" size="lg" block onClick={() => logout()}>
         Cerrar sesión
       </Button>

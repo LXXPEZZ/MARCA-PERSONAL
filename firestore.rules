@@ -1068,5 +1068,60 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if signedIn() && ownerId == uid();
     }
+
+    // ---------- Fotos de progreso ----------
+    // Gratis en el plan Spark: Cloud Storage pide Blaze, así que cada foto se guarda comprimida en Firestore.
+    // progressPhotos/{id}: los datos de la foto (pequeños, para listar). progressPhotoImages/{id}: la imagen (se pide una a una).
+    // Solo la sube y la borra su dueño. Su entrenador la ve solo si el cliente la comparte (shared) y sigue activo.
+
+    function photoCoach(meta) {
+      return meta.shared == true && meta.trainerId == uid() && meta.athleteId != uid() && calendarCoach(meta.athleteId);
+    }
+
+    function validPhoto(d) {
+      return d.keys().hasOnly(['athleteId', 'trainerId', 'date', 'pose', 'notes', 'shared', 'width', 'height', 'bytes', 'createdAt'])
+        && d.keys().hasAll(['athleteId', 'trainerId', 'date', 'pose', 'notes', 'shared', 'width', 'height', 'bytes', 'createdAt'])
+        && isDateStr(d.date, false)
+        && d.pose in ['front', 'side', 'back', 'other']
+        && isStr(d.notes, 0, 300)
+        && d.shared is bool
+        && d.width is int && d.width > 0 && d.width <= 2000
+        && d.height is int && d.height > 0 && d.height <= 2000
+        && d.bytes is int && d.bytes > 0 && d.bytes <= 750000;
+    }
+
+    match /progressPhotos/{photoId} {
+      allow get, list: if signedIn() && (resource.data.athleteId == uid() || photoCoach(resource.data));
+      allow create: if signedIn()
+        && validPhoto(request.resource.data)
+        && request.resource.data.athleteId == uid()
+        && request.resource.data.trainerId == myCoach()
+        && myAccessActive()
+        && request.resource.data.createdAt == request.time
+        // Se crea a la vez que su imagen, con el mismo id.
+        && getAfter(docPath('progressPhotoImages', photoId)).data.athleteId == uid();
+      allow update: if signedIn()
+        && resource.data.athleteId == uid()
+        && validPhoto(request.resource.data)
+        && changed().hasOnly(['date', 'pose', 'notes', 'shared']);
+      allow delete: if signedIn() && resource.data.athleteId == uid();
+    }
+
+    match /progressPhotoImages/{photoId} {
+      // Si ya no existe (se borró), se puede comprobar: no revela nada.
+      allow get: if signedIn()
+        && (resource == null || resource.data.athleteId == uid() || photoCoach(get(docPath('progressPhotos', photoId)).data));
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['athleteId', 'data'])
+        && request.resource.data.keys().hasAll(['athleteId', 'data'])
+        && request.resource.data.athleteId == uid()
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 750000
+        && request.resource.data.data[0:23] == 'data:image/jpeg;base64,'
+        && getAfter(docPath('progressPhotos', photoId)).data.athleteId == uid();
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.athleteId == uid();
+    }
   }
 }
