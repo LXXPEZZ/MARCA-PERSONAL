@@ -7,8 +7,8 @@ const nav: NavItem[] = [
   { to: '/independiente/rutinas', label: 'Rutinas', icon: 'clipboard' },
   { to: '/independiente/calendario', label: 'Calendario', icon: 'calendar' },
   { to: '/independiente/progreso', label: 'Progreso', icon: 'chart' },
-  { to: '/independiente/rendimiento', label: 'Rendimiento', icon: 'activity' },
-  { to: '/independiente/nutricion', label: 'Nutrición', icon: 'leaf' },
+  { to: '/independiente/rendimiento', label: 'Rendimiento', icon: 'activity', theme: 'theme-performance' },
+  { to: '/independiente/nutricion', label: 'Nutrición', icon: 'leaf', theme: 'theme-nutrition' },
   { to: '/independiente/perfil', label: 'Perfil', icon: 'user' },
 ]
 

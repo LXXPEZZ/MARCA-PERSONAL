@@ -123,3 +123,40 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Informes: al imprimir (o guardar en PDF) solo sale la hoja del informe, en blanco y sin la app. */
+.print-only {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html.printing,
+  html.printing body {
+    background: #fff !important;
+    color-scheme: light;
+  }
+  html.printing #root {
+    display: none !important;
+  }
+  html.printing .print-only {
+    display: block;
+  }
+  html.printing .report-sheet {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+    padding: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-sheet tr,
+  .report-sheet table {
+    break-inside: avoid;
+  }
+  .report-sheet h2 {
+    break-after: avoid;
+  }
+}

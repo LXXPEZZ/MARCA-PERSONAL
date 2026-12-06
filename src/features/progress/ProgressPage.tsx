@@ -26,6 +26,7 @@ export function ProgressPage() {
       <div className="flex flex-col gap-6">
         <Header title="Mi progreso" subtitle="Tu evolución física, tu actividad y tu rendimiento con tus datos reales. Tu entrenador ve lo mismo." />
         <ProgressView
+          name={state.profile.displayName}
           sex={sex}
           birthDate={birthDate}
           ctx={{
@@ -46,6 +47,7 @@ export function ProgressPage() {
       <div className="flex flex-col gap-6">
         <Header title="Mi progreso" subtitle="Tu evolución física, tu actividad y tu rendimiento con tus datos reales. Solo lo ves tú." />
         <ProgressView
+          name={state.profile.displayName}
           sex={state.client?.sex || null}
           birthDate={state.client?.birthDate || ''}
           ctx={{
@@ -94,15 +96,17 @@ function TrainerProgress({ uid, name }: { uid: string; name: string }) {
         options={[['', `Yo (${name})`], ...linked.map((c) => [c.id, c.displayName] as [string, string])]}
         className="max-w-sm"
       />
-      {client ? <ClientProgress key={client.id} client={client} trainerId={uid} /> : <SelfProgress key="me" uid={uid} name={name} />}
+      {client ? <ClientProgress key={client.id} client={client} trainerId={uid} coach={name} /> : <SelfProgress key="me" uid={uid} name={name} />}
     </div>
   )
 }
 
-function ClientProgress({ client, trainerId }: { client: WithId<ClientDoc>; trainerId: string }) {
+function ClientProgress({ client, trainerId, coach }: { client: WithId<ClientDoc>; trainerId: string; coach: string }) {
   const intake = useClientIntake(client.id)
   return (
     <ProgressView
+      name={client.displayName}
+      coach={coach}
       sex={intake.data?.sex || client.sex || null}
       birthDate={intake.data?.birthDate || client.birthDate || ''}
       ctx={{
@@ -124,6 +128,7 @@ function SelfProgress({ uid, name }: { uid: string; name: string }) {
   const me = { id: uid, trainerId: uid, displayName: name, sex: '', birthDate: '' } as unknown as WithId<ClientDoc>
   return (
     <ProgressView
+      name={name}
       sex={null}
       birthDate=""
       measurePanel={
