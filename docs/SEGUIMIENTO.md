@@ -414,3 +414,13 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 - Ocultos con interruptor (`src/lib/features.ts`, sin borrar datos): chat Nutri AI, plan con IA y lista de la compra.
 - Velocidad de la barra por vídeo marcada «En pruebas» hasta validarla con vídeos reales.
 - **Un solo entrenador** (`settings/owner`): el primero es el dueño; nadie más puede elegir «Soy entrenador».
+
+### 07/12/2026 · Segunda ronda
+
+- Rendimiento en un solo sitio: «Comparar evaluaciones» y «Qué ha mejorado» pasan de Progreso a la sección Rendimiento.
+- Récords nuevos al terminar un entreno (1RM estimado frente al mejor anterior), en «Hoy».
+- Entrenos olvidados (más de 12 h): guardar como está o descartar desde «Hoy».
+- Semana completa: botón para adelantar el primer día de la semana siguiente.
+- Superseries y circuitos (A1, A2…): sin descanso entre ejercicios del bloque.
+- Ejercicios por tiempo o distancia: se apuntan segundos o metros (no cuentan como repeticiones ni para la fuerza).
+- «Ejercicios» de la ficha pasa a «Ejercicios sueltos» (lo planificado va en Rutinas).

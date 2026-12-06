@@ -131,9 +131,6 @@ export function AthletePerformance({
         <Stat label="Mejoran respecto a la anterior" value={summary.compared ? `${summary.improved}/${summary.compared}` : '—'} />
       </section>
 
-      {/* Comparar evaluaciones y qué ha mejorado: antes estaba en Progreso, ahora todo el rendimiento vive aquí. */}
-      {list.data.length > 1 && <PerformanceCompare tests={list.data} />}
-
       {message && <Notice tone="success">{message}</Notice>}
 
       {adding ? (
@@ -239,6 +236,9 @@ export function AthletePerformance({
         <JumpSection clientId={athleteId} trainerId={trainerId} viewerId={viewerId} role={camera} clientName={athleteName.split(' ')[0]} />
       )}
       {camera && category === 'strength' && <VelocitySection clientId={athleteId} trainerId={trainerId} viewerId={viewerId} role={camera} />}
+
+      {/* Comparar evaluaciones y qué ha mejorado: antes estaba en Progreso; ahora todo el rendimiento vive aquí. */}
+      {list.data.length > 1 && <PerformanceCompare tests={list.data} />}
     </div>
   )
 }

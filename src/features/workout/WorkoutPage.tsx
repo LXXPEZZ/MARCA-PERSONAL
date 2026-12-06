@@ -162,7 +162,8 @@ function ExerciseBlock({
   const weightHint = mandated ?? suggestion?.kg ?? null
   const video = exercise.videoUrl ? parseVideoUrl(exercise.videoUrl) : null
   const p = exercise.planned
-  const plan = [p.sets && p.reps ? `${p.sets} × ${p.reps}` : p.sets ? `${p.sets} series` : p.reps ? `${p.reps} reps` : '', p.rest ? `descanso ${p.rest}` : '']
+  const u = p.unit === 's' ? ' s' : p.unit === 'm' ? ' m' : ''
+  const plan = [p.sets && p.reps ? `${p.sets} × ${p.reps}${u}` : p.sets ? `${p.sets} series` : p.reps ? `${p.reps}${u || ' reps'}` : '', p.rest ? `descanso ${p.rest}` : '']
     .filter(Boolean)
     .join(' · ')
   const doneCount = exercise.sets.filter((s) => s.done).length
