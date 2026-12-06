@@ -414,3 +414,33 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 - Ocultos con interruptor (`src/lib/features.ts`, sin borrar datos): chat Nutri AI, plan con IA y lista de la compra.
 - Velocidad de la barra por vídeo marcada «En pruebas» hasta validarla con vídeos reales.
 - **Un solo entrenador** (`settings/owner`): el primero es el dueño; nadie más puede elegir «Soy entrenador».
+
+### 07/12/2026 · Segunda ronda
+
+- Rendimiento en un solo sitio: «Comparar evaluaciones» y «Qué ha mejorado» pasan de Progreso a la sección Rendimiento.
+- Récords nuevos al terminar un entreno (1RM estimado frente al mejor anterior), en «Hoy».
+- Entrenos olvidados (más de 12 h): guardar como está o descartar desde «Hoy».
+- Semana completa: botón para adelantar el primer día de la semana siguiente.
+- Superseries y circuitos (A1, A2…): sin descanso entre ejercicios del bloque.
+- Ejercicios por tiempo o distancia: se apuntan segundos o metros (no cuentan como repeticiones ni para la fuerza).
+- «Ejercicios» de la ficha pasa a «Ejercicios sueltos» (lo planificado va en Rutinas).
+
+### 07/12 · Temporizador de descanso tras cada serie
+
+- Al marcar una serie como hecha salta siempre la cuenta atrás. Usa el descanso de la rutina; si la rutina no lo indica, usa el último que el cliente eligió en ese móvil (90 s la primera vez).
+- Pita 3 s antes y al acabar (sonido generado por el navegador, sin archivos) y vibra. Barra de progreso, −15/+15, botones 1:00/1:30/2:00/3:00 y «Siguiente: ejercicio · serie X de Y».
+- No salta entre ejercicios de una superserie (A1, A2…) ni tras la última serie del entreno. Se cierra solo 20 s después de terminar.
+- Código: src/lib/rest.ts, src/lib/restSound.ts, src/features/workout/RestTimer.tsx. Pruebas: tests/rest.test.ts.
+- La pantalla se queda encendida durante el entreno (Wake Lock, si el navegador lo permite) y el descanso en marcha sigue si se cierra o recarga la app (se guarda en el móvil).
+
+### 07/12 · Fotos: más espacio
+
+- Las fotos se comprimen hasta ~350 KB (antes ~550 KB): caben casi el doble en el 1 GiB gratis.
+- Máximo 60 fotos por persona; al llegar se pide borrar alguna antigua.
+
+### 07/12 · Calentamiento y discos
+
+- En cada ejercicio con kg (no por tiempo ni distancia) con carga mayor que la barra, botón «Calentamiento y discos»: series de aproximación (barra × 10, 40 % × 5, 60 % × 3, 80 % × 2, redondeadas a 2,5 kg) y qué discos poner por lado con barra de 20 kg. Código: src/lib/plates.ts, PlatesPanel.tsx; pruebas: tests/plates.test.ts.
+- Récord en directo: al marcar una serie que supera el mejor 1RM estimado anterior del ejercicio sale «¡Nuevo récord en este ejercicio!» bajo la serie (lastTime.ts: bestE1rmByExercise, isRecordSet).
+- Panel del entrenador: nuevo aviso en «Necesitan atención» cuando la carga semanal (esfuerzo × minutos) de un cliente supera en un 50 % o más la media de sus 3 semanas anteriores (riesgo de sobrecarga).
+- Panel del entrenador: aviso «La rutina X terminó hace N días: prepara la siguiente» cuando una rutina activa ya pasó su última semana (antes el cliente repetía la última semana sin que nadie se enterase). programs.ts: daysSinceProgramEnd.

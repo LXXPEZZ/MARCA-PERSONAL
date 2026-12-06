@@ -8,7 +8,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
 import { todayISO } from '../../lib/measurements'
-import { POSES, PHOTO_LIMITS, addProgressPhoto, compressPhoto, deleteProgressPhoto, groupByDate, loadPhotoImage, matchPose, updateProgressPhoto, type Pose, type ProgressPhotoDoc } from '../../lib/photos'
+import { POSES, PHOTO_LIMITS, addProgressPhoto, compressPhoto, deleteProgressPhoto, groupByDate, loadPhotoImage, matchPose, updateProgressPhoto, type Pose, type ProgressPhotoDoc, PHOTOS_PER_PERSON } from '../../lib/photos'
 import type { WithId } from '../../lib/types'
 import type { ProgressContext } from './derive'
 import { fmtISO } from './ui'
@@ -73,7 +73,14 @@ export function PhotosTab({ ctx }: { ctx: ProgressContext }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {own && <UploadCard ctx={ctx} />}
+      {own &&
+        (photos.data.length >= PHOTOS_PER_PERSON ? (
+          <Notice tone="info">
+            Tienes {photos.data.length} fotos, el máximo de la app. Borra alguna antigua (por ejemplo, las intermedias) para subir otra nueva.
+          </Notice>
+        ) : (
+          <UploadCard ctx={ctx} />
+        ))}
 
       {groups.length === 0 ? (
         <Card className="text-sm text-muted">

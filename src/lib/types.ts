@@ -200,7 +200,7 @@ export interface SessionExercise {
   exerciseId: string
   name: string
   videoUrl: string
-  planned: { sets: string; reps: string; rest: string; notes: string; rir?: string; rpe?: string; /** Carga mandada: «100 kg», «70 %». */ load?: string }
+  planned: { sets: string; reps: string; rest: string; notes: string; rir?: string; rpe?: string; /** Carga mandada: «100 kg», «70 %». */ load?: string; /** Se apuntan segundos o metros en vez de repeticiones. */ unit?: 's' | 'm' }
   /** Observación del cliente sobre el ejercicio entero. */
   notes: string
   sets: SetLog[]

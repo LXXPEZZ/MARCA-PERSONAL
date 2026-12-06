@@ -88,7 +88,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: WithId<
                 <tr className="text-left text-xs text-faint">
                   <th className="w-8 font-medium">#</th>
                   <th className="font-medium">Kg</th>
-                  <th className="font-medium">Reps</th>
+                  <th className="font-medium">{e.planned.unit === 's' ? 'Seg.' : e.planned.unit === 'm' ? 'Metros' : 'Reps'}</th>
                   <th className="font-medium">{rir ? 'RIR' : 'RPE'}</th>
                   <th className="font-medium">Observación</th>
                 </tr>
@@ -177,7 +177,7 @@ function SessionEditor({ session, onClose }: { session: WithId<SessionDoc>; onCl
           <div className="grid grid-cols-[1.5rem_1fr_1fr_3.5rem] gap-2 text-center text-[11px] font-medium uppercase tracking-wide text-faint">
             <span>#</span>
             <span>Kg</span>
-            <span>Reps</span>
+            <span>{e.planned.unit === 's' ? 'Seg.' : e.planned.unit === 'm' ? 'Metros' : 'Reps'}</span>
             <span>Hecha</span>
           </div>
           {e.sets.map((x, si) => (
@@ -195,7 +195,7 @@ function SessionEditor({ session, onClose }: { session: WithId<SessionDoc>; onCl
                 aria-label={`${e.name}, repeticiones serie ${si + 1}`}
                 defaultValue={x.reps ?? ''}
                 onChange={(ev) => {
-                  const v = parseNum(ev.target.value, 500)
+                  const v = parseNum(ev.target.value, e.planned.unit ? 100000 : 500)
                   setField(ei, si, { reps: v == null ? null : Math.round(v) })
                 }}
                 className={cell}

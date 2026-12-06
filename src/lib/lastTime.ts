@@ -1,4 +1,5 @@
-import { exerciseKey } from './progress'
+import { estimate1RM } from './performance'
+import { baseExerciseName, exerciseKey } from './progress'
 import type { SessionDoc, SessionExercise } from './types'
 
 /**
@@ -29,6 +30,7 @@ export interface LastTime {
 
 /** Últimas series hechas (con peso y repeticiones) de ese ejercicio, en el entreno terminado más reciente. */
 export function lastTimeFor(sessions: Sess[], name: string, excludeId?: string): LastTime | null {
+  // (Si el ejercicio es por tiempo o distancia, «reps» son segundos o metros: ver `unit` en lo planificado.)
   const key = exerciseKey(name)
   if (!key) return null
   const sorted = sessions
@@ -105,6 +107,60 @@ export function suggestLoad(last: LastTime | null, planned: SessionExercise['pla
 }
 
 /** «100 × 5 · 100 × 5 · 97,5 × 4» (con RIR si lo hay). */
-export function lastTimeText(last: LastTime): string {
-  return last.sets.map((s) => `${s.kg > 0 ? `${fmt(s.kg)} × ` : ''}${s.reps}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ')
+export function lastTimeText(last: LastTime, unit?: 's' | 'm'): string {
+  const u = unit === 's' ? ' s' : unit === 'm' ? ' m' : ''
+  return last.sets.map((s) => `${s.kg > 0 ? `${fmt(s.kg)} × ` : ''}${s.reps}${u}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ')
+}
+
+export interface NewRecord {
+  name: string
+  /** «105 kg × 5» */
+  best: string
+  e1rm: number
+  /** Mejor 1RM estimado anterior en ese ejercicio. */
+  previous: number
+}
+
+/**
+ * Récords nuevos de este entreno: ejercicios en los que el 1RM estimado de la mejor serie (1 a 12 repeticiones)
+ * supera al mejor de todos los entrenos anteriores. La primera vez que se hace un ejercicio no cuenta como récord.
+ */
+/** Mejor 1RM estimado de cada ejercicio (por su nombre real) en los entrenos terminados. */
+export function bestE1rmByExercise(sessions: Sess[], excludeId?: string): Map<string, number> {
+  const best = new Map<string, number>()
+  for (const s of sessions) {
+    if (s.status !== 'completed' || s.id === excludeId) continue
+    for (const e of s.exercises) {
+      const k = exerciseKey(e.name)
+      for (const x of e.sets) {
+        if (!x.done || !(x.weightKg && x.weightKg > 0) || !x.reps || x.reps > 12) continue
+        best.set(k, Math.max(best.get(k) ?? 0, estimate1RM(x.weightKg, x.reps)))
+      }
+    }
+  }
+  return best
+}
+
+/** Si esta serie supera la mejor marca anterior (1RM estimado). Sin marca anterior no cuenta como récord. */
+export function isRecordSet(set: { done: boolean; weightKg: number | null; reps: number | null }, previous: number | undefined): boolean {
+  if (!previous || !set.done || !(set.weightKg && set.weightKg > 0) || !set.reps || set.reps > 12) return false
+  return estimate1RM(set.weightKg, set.reps) > previous + 0.01
+}
+
+export function newRecords(exercises: SessionExercise[], sessions: Sess[], excludeId?: string): NewRecord[] {
+  const best = bestE1rmByExercise(sessions, excludeId)
+  const out: NewRecord[] = []
+  for (const e of exercises) {
+    const k = exerciseKey(e.name)
+    const previous = best.get(k)
+    if (!previous) continue
+    let top: { e1rm: number; kg: number; reps: number } | null = null
+    for (const x of e.sets) {
+      if (!x.done || !(x.weightKg && x.weightKg > 0) || !x.reps || x.reps > 12) continue
+      const v = estimate1RM(x.weightKg, x.reps)
+      if (!top || v > top.e1rm) top = { e1rm: v, kg: x.weightKg, reps: x.reps }
+    }
+    if (top && top.e1rm > previous + 0.01) out.push({ name: baseExerciseName(e.name), best: `${fmt(top.kg)} kg × ${top.reps}`, e1rm: top.e1rm, previous })
+  }
+  return out
 }

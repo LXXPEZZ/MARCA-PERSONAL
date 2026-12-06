@@ -140,4 +140,90 @@ describe('panel del entrenador', () => {
     const hard = [{ id: 's', clientId: 'ana', trainerId: 't', status: 'completed', startedAt: ts(new Date(2026, 11, 2, 18)), notes: '', exercises: [exercise([set(true, 0), set(true, 1)])] }] as never
     expect(computeDashboard(clients, hard, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)).toContain('Último entreno: más al fallo de lo previsto en 1 ejercicio')
   })
+
+  it('avisa de una subida brusca de carga', () => {
+    const now = new Date(2026, 11, 3, 13)
+    const ts = (d: Date) => Timestamp.fromDate(d)
+    const clients = [{ id: 'ana', displayName: 'Ana', status: 'active', trainerId: 't', startDate: ts(new Date(2026, 9, 1)) }] as never
+    // 60 min a RPE 5 = 300 cada semana anterior; esta semana 2 × 60 min a RPE 8 = 960 (3,2 veces más).
+    const s = (d: Date, rpe: number) => ({ id: String(d.getTime()), clientId: 'ana', trainerId: 't', status: 'completed', sessionRpe: rpe, startedAt: ts(d), finishedAt: ts(new Date(d.getTime() + 3600000)), notes: '', exercises: [] })
+    const list = [s(new Date(2026, 10, 10, 18), 5), s(new Date(2026, 10, 17, 18), 5), s(new Date(2026, 10, 24, 18), 5), s(new Date(2026, 11, 1, 18), 8), s(new Date(2026, 11, 2, 18), 8)] as never
+    const texts = computeDashboard(clients, list, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)
+    expect(texts).toContain('Carga de la semana 220 % por encima de lo habitual')
+  })
+
+  it('avisa cuando la rutina activa ya terminó', () => {
+    const now = new Date(2026, 11, 3, 13)
+    const clients = [{ id: 'ana', displayName: 'Ana', status: 'active', trainerId: 't', startDate: Timestamp.fromDate(new Date(2026, 9, 1)) }] as never
+    const week = { name: 'S1', days: [] }
+    const prog = (startDate: string) => [{ clientId: 'ana', status: 'active', name: 'Fuerza', startDate, weeks: [week, week] }] as never
+    // 2 semanas desde el 16/11 acaban el 30/11: el 03/12 hace 3 días.
+    expect(computeDashboard(clients, [], prog('2026-11-16'), now).attention.map((a) => a.text)).toContain('La rutina «Fuerza» terminó hace 3 días: prepara la siguiente')
+    expect(computeDashboard(clients, [], prog('2026-11-25'), now).attention.some((a) => a.reason === 'programEnded')).toBe(false)
+  })
+})
+
+import { newRecords } from '../src/lib/lastTime'
+import { nextDay } from '../src/lib/nextDay'
+
+describe('récords al terminar', () => {
+  it('avisa solo si supera el mejor 1RM estimado anterior (la primera vez no cuenta)', () => {
+    const before = [session('1', '2026-11-01', 'A. Sentadilla', [set(100, 5)]), session('2', '2026-11-08', 'Sentadilla', [set(102.5, 5)])]
+    const today = (kg: number, reps = 5) => [{ exerciseId: 'x', name: 'B. Sentadilla', videoUrl: '', notes: '', planned: { sets: '', reps: '', rest: '', notes: '' }, sets: [set(kg, reps)] }]
+    const r = newRecords(today(105), before, 'hoy')
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ name: 'Sentadilla', best: '105 kg × 5' })
+    expect(newRecords(today(102.5), before, 'hoy')).toEqual([])
+    expect(newRecords([{ ...today(50)[0], name: 'Press banca' }], before, 'hoy')).toEqual([])
+    // Más de 12 repeticiones no cuentan para el 1RM estimado.
+    expect(newRecords(today(100, 15), before, 'hoy')).toEqual([])
+  })
+})
+
+describe('hoy toca', () => {
+  const day = (name: string) => ({ id: name, name, notes: '', blocks: [{ id: 'b', type: 'single', rounds: '', rest: '', notes: '', exercises: [{ id: 'e', name: 'Sentadilla' }] }] }) as never
+  const program = { name: 'Fuerza', startDate: '2026-11-30', weeks: [{ id: 'w', name: 'Semana 1', notes: '', days: [day('Día A'), day('Día B')] }] } as never
+  const NOW = new Date(2026, 11, 3, 12) // jueves
+  const done = (title: string, iso: string) => ({ status: 'completed', title, startedAt: Timestamp.fromDate(new Date(`${iso}T18:00:00`)) }) as never
+
+  it('toca el primer día sin hacer de esta semana; los de la semana pasada no cuentan', () => {
+    expect(nextDay(program, [], NOW)).toMatchObject({ day: { name: 'Día A' }, done: 0, total: 2 })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-12-01')], NOW)).toMatchObject({ day: { name: 'Día B' }, done: 1 })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-11-26')], NOW)).toMatchObject({ day: { name: 'Día A' } })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-12-01'), done('Fuerza · Día B', '2026-12-02')], NOW)).toBe('week-done')
+  })
+})
+
+import { dayToSessionExercises, emptyExercise } from '../src/lib/programs'
+import { emptySet, plannedSetCount } from '../src/lib/sessions'
+
+describe('ejercicios por tiempo o distancia', () => {
+  it('apunta segundos o metros en lugar de repeticiones y propone lo planificado', () => {
+    const day = {
+      id: 'd',
+      name: 'Día',
+      notes: '',
+      blocks: [
+        { id: 'b1', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Plancha', sets: '3', duration: '45 s' })] },
+        { id: 'b2', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Sprint', sets: '6', distance: '30 m' })] },
+        { id: 'b3', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Remo', sets: '3', reps: '10', duration: '1 min' })] },
+        { id: 'b4', type: 'single', rounds: '', rest: '', notes: '', exercises: [emptyExercise({ name: 'Bici', sets: '1', duration: '1:30' })] },
+      ],
+    } as never
+    const [plank, sprint, row, bike] = dayToSessionExercises(day, plannedSetCount, emptySet)
+    expect(plank.planned).toMatchObject({ reps: '45', unit: 's' })
+    expect(sprint.planned).toMatchObject({ reps: '30', unit: 'm' })
+    expect(row.planned.unit).toBeUndefined()
+    expect(bike.planned).toMatchObject({ reps: '90', unit: 's' })
+  })
+})
+
+describe('récord en directo', async () => {
+  const { isRecordSet } = await import('../src/lib/lastTime')
+  it('solo cuenta si supera la marca anterior', () => {
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, 110)).toBe(true)
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, 120)).toBe(false)
+    expect(isRecordSet({ done: false, weightKg: 100, reps: 5 }, 100)).toBe(false)
+    expect(isRecordSet({ done: true, weightKg: 100, reps: 5 }, undefined)).toBe(false)
+  })
 })

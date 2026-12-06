@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Icon, type IconName } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
@@ -14,7 +14,6 @@ import { useSessions } from '../workout/data'
 import { useGoals } from './data'
 import { allPerfSeries, bodyPoints, seriesName, type ProgressContext, type ProgressData } from './derive'
 import { GoalsTab, decimalsOf, goalState } from './GoalsTab'
-import { PerformanceTab } from './PerformanceTab'
 import { AchievementsTab } from './AchievementsTab'
 import { PhotosTab } from './PhotosTab'
 import { PhysicalTab } from './PhysicalTab'
@@ -22,12 +21,12 @@ import { ReportTab } from './ReportTab'
 import { TrainingTab } from './TrainingTab'
 import { DeltaText, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
 
-type Tab = 'resumen' | 'fisico' | 'fotos' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'logros' | 'informe'
+type Tab = 'resumen' | 'fisico' | 'fotos' | 'entrenamiento' | 'objetivos' | 'logros' | 'informe'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   // Orden por uso: lo que se mira cada semana primero; fotos, logros e informe al final.
+  // Rendimiento no está aquí: las pruebas se registran y se comparan en su propia sección (una sola).
   { key: 'resumen', label: 'Resumen', icon: 'home' },
   { key: 'entrenamiento', label: 'Entrenamiento', icon: 'calendar' },
-  { key: 'rendimiento', label: 'Rendimiento', icon: 'activity' },
   { key: 'fisico', label: 'Físico', icon: 'scale' },
   { key: 'objetivos', label: 'Objetivos', icon: 'target' },
   { key: 'fotos', label: 'Fotos', icon: 'user' },
@@ -128,8 +127,6 @@ export function ProgressView({
         <PhysicalTab data={data} ctx={ctx} period={period} measurePanel={measurePanel} />
       ) : tab === 'entrenamiento' ? (
         <TrainingTab data={data} ctx={ctx} period={period} />
-      ) : tab === 'rendimiento' ? (
-        <PerformanceTab data={data} ctx={ctx} period={period} />
       ) : tab === 'fotos' ? (
         <PhotosTab ctx={ctx} />
       ) : tab === 'logros' ? (
@@ -182,6 +179,7 @@ function Summary({ data, ctx, period, series, go }: { data: ProgressData; ctx: P
   const records = personalRecords(data.sessions).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   const recent = [...data.tests].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   const big = 'font-display text-3xl font-extrabold tabular-nums'
+  const navigate = useNavigate()
 
   return (
     <div className="flex flex-col gap-6">
@@ -228,7 +226,7 @@ function Summary({ data, ctx, period, series, go }: { data: ProgressData; ctx: P
             <span className="text-sm text-faint">No registras entrenamientos en la app</span>
           )}
         </Tile>
-        <Tile icon="activity" label="Pruebas de rendimiento" onClick={() => go('rendimiento')}>
+        <Tile icon="activity" label="Pruebas de rendimiento" onClick={() => navigate(ctx.perfLink)}>
           <span className={big}>{num(testsIn.length)}</span>
           <span className="text-xs text-faint">{period === 'all' ? 'En todo el historial' : `Últimos ${periodLabel}`}</span>
           <span className="mt-auto text-xs text-faint">{lastEval ? `Última evaluación: ${fmtISO(lastEval)}` : 'Ninguna evaluación todavía'}</span>

@@ -28,6 +28,7 @@ import { formatISODate } from '../measurements/MeasurementCard'
 import { usePerformanceTests } from './data'
 import { LineChart } from '../../components/charts/LineChart'
 import { PerformanceForm } from './PerformanceForm'
+import { PerformanceCompare } from './PerformanceCompare'
 
 type Result = WithId<PerformanceTestDoc>
 
@@ -235,6 +236,9 @@ export function AthletePerformance({
         <JumpSection clientId={athleteId} trainerId={trainerId} viewerId={viewerId} role={camera} clientName={athleteName.split(' ')[0]} />
       )}
       {camera && category === 'strength' && <VelocitySection clientId={athleteId} trainerId={trainerId} viewerId={viewerId} role={camera} />}
+
+      {/* Comparar evaluaciones y qué ha mejorado: antes estaba en Progreso; ahora todo el rendimiento vive aquí. */}
+      {list.data.length > 1 && <PerformanceCompare tests={list.data} />}
     </div>
   )
 }

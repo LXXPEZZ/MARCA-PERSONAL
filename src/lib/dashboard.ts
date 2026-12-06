@@ -1,5 +1,5 @@
-import { sessionCompliance } from './compliance'
-import type { ProgramDoc } from './programs'
+import { loadRatio, sessionCompliance, weeklyLoad } from './compliance'
+import { daysSinceProgramEnd, type ProgramDoc } from './programs'
 import type { ClientDoc, SessionDoc, Wellness, WithId } from './types'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -37,7 +37,7 @@ export function wellnessWarnings(w: Wellness | undefined): string[] {
 
 export interface Attention {
   client: WithId<ClientDoc>
-  reason: 'inactive' | 'wellness' | 'noProgram' | 'plan'
+  reason: 'inactive' | 'wellness' | 'noProgram' | 'plan' | 'load' | 'programEnded'
   text: string
   /** Para ordenar: lo más urgente primero. */
   weight: number
@@ -67,7 +67,7 @@ const time = (s: SessionDoc) => s.startedAt?.toMillis?.() ?? 0
 export function computeDashboard(
   clients: WithId<ClientDoc>[],
   sessions: WithId<SessionDoc>[],
-  programs: Pick<ProgramDoc, 'clientId' | 'status'>[],
+  programs: (Pick<ProgramDoc, 'clientId' | 'status'> & Partial<Pick<ProgramDoc, 'name' | 'startDate' | 'weeks'>>)[],
   now = new Date(),
 ): Dashboard {
   const active = clients.filter((c) => c.status === 'active')
@@ -112,6 +112,17 @@ export function computeDashboard(
       const harder = p.deviations.filter((d) => d.kind === 'harder').length
       if (p.ratio < 0.7) attention.push({ client: c, reason: 'plan', text: `Último entreno: ${p.setsDone} de ${p.setsPlanned} series del plan`, weight: 35 })
       else if (harder) attention.push({ client: c, reason: 'plan', text: `Último entreno: más al fallo de lo previsto en ${harder} ${harder === 1 ? 'ejercicio' : 'ejercicios'}`, weight: 30 })
+    }
+    // Subida brusca de carga (esfuerzo × minutos): esta semana un 50 % o más por encima de la media de las 3 anteriores.
+    const ratio = loadRatio(weeklyLoad(completed.filter((s) => s.clientId === c.id), 4, now))
+    if (ratio != null && ratio >= 1.5)
+      attention.push({ client: c, reason: 'load', text: `Carga de la semana ${Math.round((ratio - 1) * 100)} % por encima de lo habitual`, weight: 45 })
+    // Rutina activa cuyo calendario ya terminó: el cliente repite la última semana sin saberlo.
+    for (const p of programs) {
+      if (p.status !== 'active' || p.clientId !== c.id || !p.weeks || p.startDate === undefined) continue
+      const ended = daysSinceProgramEnd({ startDate: p.startDate, weeks: p.weeks }, now)
+      if (ended != null)
+        attention.push({ client: c, reason: 'programEnded', text: `La rutina «${p.name ?? ''}» terminó ${ended === 0 ? 'hoy' : ended === 1 ? 'ayer' : `hace ${ended} días`}: prepara la siguiente`, weight: 20 })
     }
     if (!withActiveProgram.has(c.id)) attention.push({ client: c, reason: 'noProgram', text: 'Sin rutina activa', weight: 10 })
   }
