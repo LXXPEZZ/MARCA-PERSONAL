@@ -75,7 +75,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: WithId<
           return (
           <div key={i} className="flex flex-col gap-2">
             <p className="font-medium">
-              {i + 1}. {e.name}
+              {/^[A-Z]\d{0,2}\.\s/.test(e.name) ? e.name : `${i + 1}. ${e.name}`}
               {(e.planned.sets || e.planned.reps) && (
                 <span className="ml-2 text-xs font-normal text-faint">
                   plan: {[e.planned.sets, e.planned.reps].filter(Boolean).join(' × ')}

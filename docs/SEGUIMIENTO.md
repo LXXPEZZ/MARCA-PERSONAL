@@ -398,3 +398,19 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   descarga de datos del cliente; sección nueva en Privacidad. Sin coste: Firestore del plan gratuito.
 - La persona independiente no lo tiene (no tiene entrenador).
 - 129 pruebas OK (3 nuevas). Capturas en `capturas/mensajes-checkin/`.
+
+## 06/12/2026 · Mejoras tras la revisión crítica
+
+Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`. Aaron pidió arreglar lo que no sirve y trabajar la app en profundidad.
+
+- **Historial por ejercicio real**: «A. Sentadilla», «B. Sentadilla» y «Sentadilla» suman en la misma gráfica, récords y logros.
+- **Al entrenar**: la última vez de cada ejercicio, sugerencia de carga explicada (doble progresión con RIR) y el peso mandado en gris, que se apunta solo al marcar la serie.
+- **Esfuerzo de la sesión (1-10)** al terminar → **carga semanal** (Foster) en Progreso > Entrenamiento, comparada con las 3 semanas anteriores y con los partidos de los próximos 7 días.
+- **Corregir o borrar entrenos terminados**: entrenador siempre, cliente 7 días, independiente siempre (reglas probadas).
+- **Planificado frente a hecho**: diferencias con el plan en cada entreno y aviso en «Necesitan atención».
+- **«Hoy toca»**: el siguiente día de la rutina sin hacer esta semana, con su botón.
+- Fuera el radar 0-100 (casi siempre 100) → «Qué ha mejorado» y Récords de fuerza. Fuera los logros de toneladas y de nº de evaluaciones → «entrenos completos».
+- Móvil: se ven los nombres de todas las secciones; el perfil se abre desde el avatar.
+- Ocultos con interruptor (`src/lib/features.ts`, sin borrar datos): chat Nutri AI, plan con IA y lista de la compra.
+- Velocidad de la barra por vídeo marcada «En pruebas» hasta validarla con vídeos reales.
+- **Un solo entrenador** (`settings/owner`): el primero es el dueño; nadie más puede elegir «Soy entrenador».
