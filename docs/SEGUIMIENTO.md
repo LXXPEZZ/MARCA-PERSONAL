@@ -350,3 +350,9 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   - CSV para Excel (separador «;», coma decimal y acentos) de entrenamientos (una fila por serie), medidas y rendimiento.
   - Lógica en `src/lib/report.ts`, pantalla en `src/features/progress/ReportTab.tsx`. Sin colecciones ni reglas nuevas.
 - 117 pruebas OK (5 nuevas de informes).
+
+## 06/12/2026 · Pruebas finales
+
+- Recorrido de 72 pantallas (3 roles, móvil y ordenador) con la versión compilada contra el emulador, guardas de rutas,
+  y prueba sin conexión con la PWA. Sin fallos. Detalle y lista de comprobaciones en la app publicada en
+  `docs/PRUEBAS-FINALES.md`.
