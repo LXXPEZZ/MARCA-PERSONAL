@@ -2,31 +2,28 @@ import { useMemo, useState } from 'react'
 import { Card } from '../../components/ui/Card'
 import { Select } from '../../components/ui/Select'
 import { CATEGORIES, TEST_BY_KEY, change, formatValue, type CategoryKey } from '../../lib/performance'
-import { evaluationDates, inPeriod, valueAt, type PeriodKey } from '../../lib/progress'
-import { allPerfSeries, seriesName, type PerfRow, type ProgressContext, type ProgressData } from './derive'
-import { Evolution } from './Evolution'
-import { Chips, DeltaText, Empty, SectionTitle, fmtISO, num } from './ui'
+import { evaluationDates, valueAt } from '../../lib/progress'
+import { allPerfSeries, seriesName, type PerfRow, type ProgressData } from '../progress/derive'
+import { Chips, DeltaText, SectionTitle, fmtISO } from '../progress/ui'
 
 
-/** RENDIMIENTO DEPORTIVO: lee las pruebas del apartado RENDIMIENTO (no hay otro registro) y las convierte en gráficas. */
-export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx: ProgressContext; period: PeriodKey }) {
+/**
+ * Comparar evaluaciones y «Qué ha mejorado», dentro de la sección RENDIMIENTO (registrar y comparar en un solo sitio).
+ * Las gráficas por prueba ya las muestra RENDIMIENTO.
+ */
+export function PerformanceCompare({ tests }: { tests: PerfRow[] }) {
+  const data: ProgressData = { sessions: [], measurements: [], tests, goals: [], sex: null, birthDate: '' }
+  return <PerformanceTab data={data} />
+}
+
+function PerformanceTab({ data }: { data: ProgressData }) {
   const series = useMemo(() => allPerfSeries(data.tests), [data.tests])
   const dates = useMemo(() => evaluationDates(data.tests), [data.tests])
   const [category, setCategory] = useState<CategoryKey | 'all'>('all')
   const [a, setA] = useState('')
   const [b, setB] = useState('')
 
-  if (!data.tests.length)
-    return (
-      <Card className="theme-performance">
-        <Empty
-          title="Aún no hay pruebas de rendimiento"
-          text="Registra la primera evaluación (sprints, saltos, fuerza, agilidad, resistencia o movilidad) en RENDIMIENTO y aquí verás la evolución, el perfil y las comparativas."
-          to={ctx.perfLink}
-          cta="Registrar primera evaluación"
-        />
-      </Card>
-    )
+  if (!data.tests.length) return null
 
   const from = dates.includes(a) ? a : dates[0]
   const to = dates.includes(b) ? b : dates[dates.length - 1]
@@ -104,7 +101,6 @@ export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx:
         </Card>
       </div>
 
-      <SeriesCharts list={shown} period={period} />
     </div>
   )
 }
@@ -147,45 +143,5 @@ function CompareTable({ list, from, to }: { list: ReturnType<typeof allPerfSerie
         )
       })}
     </ul>
-  )
-}
-
-/** Gráfica de evolución de cada prueba (y de la potencia estimada en los saltos con peso corporal). */
-function SeriesCharts({ list, period }: { list: ReturnType<typeof allPerfSeries>; period: PeriodKey }) {
-  const [key, setKey] = useState('')
-  const current = list.find((s) => s.key === key) ?? list[0]
-  if (!current) return null
-  const test = TEST_BY_KEY.get(current.test)
-  if (!test) return null
-  const toPoint = (r: PerfRow) => ({ id: r.id, date: r.date, value: r.value, label: r.notes || r.label })
-  const all = current.results.map(toPoint)
-  const power = current.results
-    .map((r) => ({ r, d: test.derived?.(r.value, r.extra, test).find((x) => x.label === 'Potencia estimada') }))
-    .filter((x) => x.d)
-    .map(({ r, d }) => ({ id: `${r.id}-w`, date: r.date, value: d!.value, label: '' }))
-  const goodIsHigh = test.better === 'higher'
-  return (
-    <Card className="flex flex-col gap-5 animate-enter">
-      <SectionTitle icon="activity" title="Evolución por prueba" text={test.better === 'lower' ? 'En esta prueba, un valor más bajo es mejor.' : 'En esta prueba, un valor más alto es mejor.'} />
-      <Chips label="Prueba" value={current.key} onChange={setKey} options={list.map((s) => ({ key: s.key, label: seriesName(s), hint: String(s.results.length) }))} />
-      <Evolution
-        all={all}
-        points={all.filter((p) => inPeriod(p.date, period))}
-        name={`${seriesName(current)} (${test.unit})`}
-        unit={test.unit}
-        decimals={test.decimals}
-        goodIsHigh={goodIsHigh}
-      />
-      {power.length > 0 && (
-        <div className="flex flex-col gap-3 border-t border-line pt-5">
-          <h3 className="font-semibold">Potencia estimada (Sayers)</h3>
-          <Evolution all={power} points={power.filter((p) => inPeriod(p.date, period))} name="Potencia estimada (W)" unit="W" decimals={0} goodIsHigh />
-        </div>
-      )}
-      <p className="text-xs text-faint">
-        Mejor marca: {formatValue(current.results.reduce((b, r) => (goodIsHigh ? Math.max(b, r.value) : Math.min(b, r.value)), current.results[0].value), test.decimals)} {test.unit} ·{' '}
-        {num(current.results.length)} {current.results.length === 1 ? 'registro' : 'registros'}
-      </p>
-    </Card>
   )
 }

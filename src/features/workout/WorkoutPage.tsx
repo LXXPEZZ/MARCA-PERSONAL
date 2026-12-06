@@ -12,7 +12,7 @@ import type { SessionExercise, SetLog, Wellness } from '../../lib/types'
 import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
 import { useSession, useSessions } from './data'
-import { lastTimeFor, lastTimeText, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
+import { lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
 import { SessionRpePicker } from './SessionRpe'
 import { useAthlete } from '../auth/AuthProvider'
@@ -349,8 +349,9 @@ export function WorkoutPage() {
   function onFinish() {
     window.clearTimeout(timer.current)
     timer.current = undefined
+    const records = newRecords(exercises!, history.data, sessionId)
     finishSession(db, sessionId, { exercises: exercises!, notes, wellness, sessionRpe }, onError)
-    navigate(base, { replace: true, state: { finished: true } })
+    navigate(base, { replace: true, state: { finished: true, records } })
   }
 
   function onDiscard() {

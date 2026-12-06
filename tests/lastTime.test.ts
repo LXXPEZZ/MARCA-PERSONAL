@@ -141,3 +141,34 @@ describe('panel del entrenador', () => {
     expect(computeDashboard(clients, hard, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)).toContain('Último entreno: más al fallo de lo previsto en 1 ejercicio')
   })
 })
+
+import { newRecords } from '../src/lib/lastTime'
+import { nextDay } from '../src/lib/nextDay'
+
+describe('récords al terminar', () => {
+  it('avisa solo si supera el mejor 1RM estimado anterior (la primera vez no cuenta)', () => {
+    const before = [session('1', '2026-11-01', 'A. Sentadilla', [set(100, 5)]), session('2', '2026-11-08', 'Sentadilla', [set(102.5, 5)])]
+    const today = (kg: number, reps = 5) => [{ exerciseId: 'x', name: 'B. Sentadilla', videoUrl: '', notes: '', planned: { sets: '', reps: '', rest: '', notes: '' }, sets: [set(kg, reps)] }]
+    const r = newRecords(today(105), before, 'hoy')
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ name: 'Sentadilla', best: '105 kg × 5' })
+    expect(newRecords(today(102.5), before, 'hoy')).toEqual([])
+    expect(newRecords([{ ...today(50)[0], name: 'Press banca' }], before, 'hoy')).toEqual([])
+    // Más de 12 repeticiones no cuentan para el 1RM estimado.
+    expect(newRecords(today(100, 15), before, 'hoy')).toEqual([])
+  })
+})
+
+describe('hoy toca', () => {
+  const day = (name: string) => ({ id: name, name, notes: '', blocks: [{ id: 'b', type: 'single', rounds: '', rest: '', notes: '', exercises: [{ id: 'e', name: 'Sentadilla' }] }] }) as never
+  const program = { name: 'Fuerza', startDate: '2026-11-30', weeks: [{ id: 'w', name: 'Semana 1', notes: '', days: [day('Día A'), day('Día B')] }] } as never
+  const NOW = new Date(2026, 11, 3, 12) // jueves
+  const done = (title: string, iso: string) => ({ status: 'completed', title, startedAt: Timestamp.fromDate(new Date(`${iso}T18:00:00`)) }) as never
+
+  it('toca el primer día sin hacer de esta semana; los de la semana pasada no cuentan', () => {
+    expect(nextDay(program, [], NOW)).toMatchObject({ day: { name: 'Día A' }, done: 0, total: 2 })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-12-01')], NOW)).toMatchObject({ day: { name: 'Día B' }, done: 1 })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-11-26')], NOW)).toMatchObject({ day: { name: 'Día A' } })
+    expect(nextDay(program, [done('Fuerza · Día A', '2026-12-01'), done('Fuerza · Día B', '2026-12-02')], NOW)).toBe('week-done')
+  })
+})

@@ -28,6 +28,7 @@ import { formatISODate } from '../measurements/MeasurementCard'
 import { usePerformanceTests } from './data'
 import { LineChart } from '../../components/charts/LineChart'
 import { PerformanceForm } from './PerformanceForm'
+import { PerformanceCompare } from './PerformanceCompare'
 
 type Result = WithId<PerformanceTestDoc>
 
@@ -129,6 +130,9 @@ export function AthletePerformance({
         <Stat label="Última evaluación" value={summary.last ? formatISODate(summary.last) : '—'} small />
         <Stat label="Mejoran respecto a la anterior" value={summary.compared ? `${summary.improved}/${summary.compared}` : '—'} />
       </section>
+
+      {/* Comparar evaluaciones y qué ha mejorado: antes estaba en Progreso, ahora todo el rendimiento vive aquí. */}
+      {list.data.length > 1 && <PerformanceCompare tests={list.data} />}
 
       {message && <Notice tone="success">{message}</Notice>}
 
