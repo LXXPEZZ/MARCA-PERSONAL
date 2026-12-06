@@ -200,7 +200,7 @@ export interface SessionExercise {
   exerciseId: string
   name: string
   videoUrl: string
-  planned: { sets: string; reps: string; rest: string; notes: string; rir?: string; rpe?: string }
+  planned: { sets: string; reps: string; rest: string; notes: string; rir?: string; rpe?: string; /** Carga mandada: «100 kg», «70 %». */ load?: string }
   /** Observación del cliente sobre el ejercicio entero. */
   notes: string
   sets: SetLog[]
@@ -234,6 +234,10 @@ export interface SessionDoc {
   title?: string
   /** Cómo se sentía el cliente ese día, de 1 a 5 (opcional). */
   wellness?: Wellness
+  /** Esfuerzo de toda la sesión, de 1 a 10 (escala CR-10 de Foster), que se pide al terminar. */
+  sessionRpe?: number | null
+  /** Última corrección hecha después de terminar (por el cliente o el entrenador). */
+  editedAt?: Timestamp
   startedAt: Timestamp
   finishedAt: Timestamp | null
   updatedAt: Timestamp

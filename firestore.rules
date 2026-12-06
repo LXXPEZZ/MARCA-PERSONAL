@@ -302,7 +302,7 @@ service cloud.firestore {
     }
 
     function validSessionBody(data) {
-      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt', 'title', 'wellness'])
+      return data.keys().hasOnly(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt', 'title', 'wellness', 'sessionRpe', 'editedAt'])
         && data.keys().hasAll(['trainerId', 'clientId', 'status', 'exercises', 'notes', 'startedAt', 'finishedAt', 'updatedAt'])
         && data.exercises is list
         && data.exercises.size() >= 1
@@ -310,7 +310,17 @@ service cloud.firestore {
         && isStr(data.notes, 0, 2000)
         && (!('title' in data) || isStr(data.title, 0, 120))
         && (!('wellness' in data) || validWellness(data.wellness))
+        && (!('sessionRpe' in data) || data.sessionRpe == null || (data.sessionRpe is int && data.sessionRpe >= 1 && data.sessionRpe <= 10))
         && data.updatedAt == request.time;
+    }
+
+    // Corregir o borrar un entrenamiento ya terminado: el entrenador siempre; el cliente durante 7 días;
+    // el independiente (su propio entrenador) siempre.
+    function canFixSession() {
+      return resource.data.status == 'completed'
+        && ((isTrainer() && resource.data.trainerId == uid())
+          || (resource.data.clientId == uid()
+            && (resource.data.trainerId == uid() || request.time < resource.data.finishedAt + duration.value(7, 'd'))));
     }
 
     match /sessions/{sessionId} {
@@ -331,17 +341,25 @@ service cloud.firestore {
         && request.resource.data.startedAt == request.time
         && request.resource.data.finishedAt == null;
 
+      // Corrección de un entrenamiento terminado: solo series, observaciones, sensaciones y esfuerzo; queda la fecha.
+      allow update: if signedIn()
+        && canFixSession()
+        && validSessionBody(request.resource.data)
+        && changed().hasOnly(['exercises', 'notes', 'wellness', 'sessionRpe', 'updatedAt', 'editedAt'])
+        && request.resource.data.editedAt == request.time;
+
       allow update: if signedIn()
         && resource.data.clientId == uid()
         && resource.data.status == 'in_progress'
         && myClientDoc().status == 'active'
         && validSessionBody(request.resource.data)
-        && changed().hasOnly(['status', 'exercises', 'notes', 'finishedAt', 'updatedAt', 'wellness'])
+        && changed().hasOnly(['status', 'exercises', 'notes', 'finishedAt', 'updatedAt', 'wellness', 'sessionRpe'])
         && ((request.resource.data.status == 'in_progress' && request.resource.data.finishedAt == null)
           || (request.resource.data.status == 'completed' && request.resource.data.finishedAt == request.time));
 
       // El cliente puede descartar un entrenamiento que no ha terminado.
       allow delete: if signedIn() && resource.data.clientId == uid() && resource.data.status == 'in_progress';
+      allow delete: if signedIn() && canFixSession();
     }
 
     // ---------- Pruebas de salto ----------

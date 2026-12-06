@@ -11,8 +11,10 @@ import { EMPTY_WELLNESS, discardSession, emptySet, finishSession, parseRestSecon
 import type { SessionExercise, SetLog, Wellness } from '../../lib/types'
 import { WellnessCard } from './Wellness'
 import { VideoEmbed } from '../exercises/VideoEmbed'
-import { useSession } from './data'
+import { useSession, useSessions } from './data'
+import { lastTimeFor, lastTimeText, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
+import { SessionRpePicker } from './SessionRpe'
 import { useAthlete } from '../auth/AuthProvider'
 
 const cellInput =
@@ -48,6 +50,7 @@ function SetRow({
   index,
   set,
   plannedReps,
+  weightHint,
   useRir,
   onChange,
   onDone,
@@ -55,6 +58,8 @@ function SetRow({
   index: number
   set: SetLog
   plannedReps: string
+  /** Peso que se propone (el mandado o el sugerido). Se ve en gris y se apunta al marcar la serie si no se escribe otro. */
+  weightHint: number | null
   useRir: boolean
   onChange: (s: SetLog) => void
   onDone: () => void
@@ -64,7 +69,7 @@ function SetRow({
     <li className="flex flex-col gap-2">
       <div className="grid grid-cols-[1.75rem_1fr_1fr_1fr_2.75rem] items-center gap-2">
         <span className="text-center text-sm font-semibold text-faint">{index + 1}</span>
-        <NumberCell label={`Peso serie ${index + 1}`} placeholder="kg" max={1000} value={set.weightKg} onChange={(v) => onChange({ ...set, weightKg: v })} />
+        <NumberCell label={`Peso serie ${index + 1}`} placeholder={weightHint != null ? String(weightHint).replace('.', ',') : 'kg'} max={1000} value={set.weightKg} onChange={(v) => onChange({ ...set, weightKg: v })} />
         <NumberCell label={`Repeticiones serie ${index + 1}`} placeholder={plannedReps || 'reps'} max={500} value={set.reps} onChange={(v) => onChange({ ...set, reps: v == null ? null : Math.round(v) })} />
         {useRir ? (
           <select
@@ -100,7 +105,12 @@ function SetRow({
             const done = !set.done
             // Si no escribió las repeticiones y el plan dice un número fijo, se da por hecho lo planificado.
             const planned = /^\d{1,3}$/.test(plannedReps.trim()) ? Number(plannedReps.trim()) : null
-            onChange({ ...set, done, reps: done && set.reps == null ? planned : set.reps })
+            onChange({
+              ...set,
+              done,
+              reps: done && set.reps == null ? planned : set.reps,
+              weightKg: done && set.weightKg == null ? weightHint : set.weightKg,
+            })
             if (done) onDone()
           }}
           aria-pressed={set.done}
@@ -131,15 +141,22 @@ function SetRow({
 function ExerciseBlock({
   exercise,
   index,
+  last,
+  suggestion,
   onChange,
   onSetDone,
 }: {
   exercise: SessionExercise
   index: number
+  last: LastTime | null
+  suggestion: Suggestion | null
   onChange: (e: SessionExercise) => void
   onSetDone: () => void
 }) {
   const [showVideo, setShowVideo] = useState(false)
+  // Peso propuesto: lo que mandó el entrenador va primero; si no mandó kilos, la sugerencia de la última vez.
+  const mandated = plannedKg(exercise.planned.load)
+  const weightHint = mandated ?? suggestion?.kg ?? null
   const video = exercise.videoUrl ? parseVideoUrl(exercise.videoUrl) : null
   const p = exercise.planned
   const plan = [p.sets && p.reps ? `${p.sets} × ${p.reps}` : p.sets ? `${p.sets} series` : p.reps ? `${p.reps} reps` : '', p.rest ? `descanso ${p.rest}` : '']
@@ -170,6 +187,21 @@ function ExerciseBlock({
         </span>
       </header>
       {p.notes && <p className="whitespace-pre-line rounded-xl bg-surface px-3 py-2 text-sm text-muted">{p.notes}</p>}
+      {last && (
+        <div className="flex flex-col gap-1 rounded-xl border border-line px-3 py-2 text-sm">
+          <p>
+            <span className="font-semibold">Última vez</span>
+            <span className="text-faint"> · {last.date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span>
+          </p>
+          <p className="tabular-nums text-muted">{lastTimeText(last)}</p>
+          {suggestion && mandated == null && (
+            <p className={suggestion.action === 'up' ? 'text-success' : 'text-muted'}>
+              {suggestion.action === 'up' && <Icon name="up" size={14} className="mr-1 inline" />}
+              {suggestion.why}
+            </p>
+          )}
+        </div>
+      )}
       {video && (
         <>
           <button
@@ -194,7 +226,7 @@ function ExerciseBlock({
         </div>
         <ol className="flex flex-col gap-2">
           {exercise.sets.map((s, i) => (
-            <SetRow key={i} index={i} set={s} plannedReps={p.reps} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
+            <SetRow key={i} index={i} set={s} plannedReps={p.reps} weightHint={weightHint} useRir={useRir} onChange={(v) => setAt(i, v)} onDone={onSetDone} />
           ))}
         </ol>
         <div className="mt-3 flex gap-2">
@@ -234,8 +266,9 @@ function ExerciseBlock({
 }
 
 export function WorkoutPage() {
-  const { base } = useAthlete()
+  const { base, user } = useAthlete()
   const { sessionId = '' } = useParams()
+  const history = useSessions(user.uid)
   const navigate = useNavigate()
   const session = useSession(sessionId)
   const [exercises, setExercises] = useState<SessionExercise[] | null>(null)
@@ -244,6 +277,7 @@ export function WorkoutPage() {
   const [error, setError] = useState<string | null>(null)
   const [rest, setRest] = useState<{ seconds: number; key: number } | null>(null)
   const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
+  const [sessionRpe, setSessionRpe] = useState<number | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const latest = useRef<SessionProgress | null>(null)
 
@@ -315,7 +349,7 @@ export function WorkoutPage() {
   function onFinish() {
     window.clearTimeout(timer.current)
     timer.current = undefined
-    finishSession(db, sessionId, { exercises: exercises!, notes, wellness }, onError)
+    finishSession(db, sessionId, { exercises: exercises!, notes, wellness, sessionRpe }, onError)
     navigate(base, { replace: true, state: { finished: true } })
   }
 
@@ -346,9 +380,20 @@ export function WorkoutPage() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      {exercises.map((e, i) => (
-        <ExerciseBlock key={i} exercise={e} index={i} onChange={(v) => updateExercise(i, v)} onSetDone={() => onSetDone(i)} />
-      ))}
+      {exercises.map((e, i) => {
+        const last = lastTimeFor(history.data, e.name, sessionId)
+        return (
+          <ExerciseBlock
+            key={i}
+            exercise={e}
+            index={i}
+            last={last}
+            suggestion={suggestLoad(last, e.planned)}
+            onChange={(v) => updateExercise(i, v)}
+            onSetDone={() => onSetDone(i)}
+          />
+        )
+      })}
 
       <WellnessCard
         value={wellness}
@@ -378,10 +423,11 @@ export function WorkoutPage() {
           <p className="text-sm">
             {confirm === 'finish'
               ? summary.doneSets < summary.totalSets
-                ? `Te quedan ${summary.totalSets - summary.doneSets} series sin marcar. ¿Terminar igualmente? Después no se podrá cambiar.`
-                : 'Se guardará en tu historial y ya no se podrá cambiar.'
+                ? `Te quedan ${summary.totalSets - summary.doneSets} series sin marcar. ¿Terminar igualmente?`
+                : 'Se guardará en tu historial. Si te equivocas en algún dato, podrás corregirlo desde el historial.'
               : 'Se borrará este entrenamiento sin guardarlo.'}
           </p>
+          {confirm === 'finish' && <SessionRpePicker value={sessionRpe} onChange={setSessionRpe} />}
           <div className="flex gap-2">
             <Button variant={confirm === 'finish' ? 'primary' : 'danger'} onClick={confirm === 'finish' ? onFinish : onDiscard}>
               {confirm === 'finish' ? 'Sí, terminar' : 'Sí, descartar'}
@@ -406,3 +452,4 @@ export function WorkoutPage() {
     </div>
   )
 }
+
