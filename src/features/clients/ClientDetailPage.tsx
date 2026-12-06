@@ -239,6 +239,19 @@ export function ClientDetailPage() {
         <Icon name="back" size={18} className="rotate-180 text-faint" />
       </Link>
       <Link
+        to={`/entrenador/progreso?cliente=${client.id}&vista=informe&periodo=30d`}
+        className="flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+          <Icon name="clipboard" size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Informe</span>
+          <span className="block text-sm text-muted">Resumen del mes (o del periodo que elijas) en PDF, y sus datos en Excel.</span>
+        </span>
+        <Icon name="back" size={18} className="rotate-180 text-faint" />
+      </Link>
+      <Link
         to={`/entrenador/clientes/${client.id}/calendario`}
         className="flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 transition-colors hover:border-accent/60"
       >

@@ -16,16 +16,18 @@ import { allPerfSeries, bodyPoints, seriesName, type ProgressContext, type Progr
 import { GoalsTab, decimalsOf, goalState } from './GoalsTab'
 import { PerformanceTab } from './PerformanceTab'
 import { PhysicalTab } from './PhysicalTab'
+import { ReportTab } from './ReportTab'
 import { TrainingTab } from './TrainingTab'
 import { DeltaText, Empty, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
 
-type Tab = 'resumen' | 'fisico' | 'entrenamiento' | 'rendimiento' | 'objetivos'
+type Tab = 'resumen' | 'fisico' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'informe'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'resumen', label: 'Resumen', icon: 'home' },
   { key: 'fisico', label: 'Físico', icon: 'scale' },
   { key: 'entrenamiento', label: 'Entrenamiento', icon: 'calendar' },
   { key: 'rendimiento', label: 'Rendimiento', icon: 'activity' },
   { key: 'objetivos', label: 'Objetivos', icon: 'target' },
+  { key: 'informe', label: 'Informe', icon: 'clipboard' },
 ]
 const NEVER: never[] = []
 
@@ -33,7 +35,22 @@ const NEVER: never[] = []
  * MI PROGRESO: dashboard de una persona con sus datos reales (mediciones, entrenamientos, pruebas de RENDIMIENTO y objetivos).
  * Todo se lee en vivo, así que las gráficas se actualizan solas al registrar algo nuevo.
  */
-export function ProgressView({ ctx, sex, birthDate, measurePanel }: { ctx: ProgressContext; sex: Sex | null; birthDate: string; measurePanel?: ReactNode }) {
+export function ProgressView({
+  ctx,
+  sex,
+  birthDate,
+  measurePanel,
+  name,
+  coach,
+}: {
+  ctx: ProgressContext
+  sex: Sex | null
+  birthDate: string
+  measurePanel?: ReactNode
+  /** Para el informe: de quién es y quién lo entrena. */
+  name: string
+  coach?: string
+}) {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t.key === params.get('vista'))?.key ?? 'resumen') as Tab
   const period = (PERIODS.find((p) => p.key === params.get('periodo'))?.key ?? '3m') as PeriodKey
@@ -108,6 +125,8 @@ export function ProgressView({ ctx, sex, birthDate, measurePanel }: { ctx: Progr
         <TrainingTab data={data} ctx={ctx} period={period} />
       ) : tab === 'rendimiento' ? (
         <PerformanceTab data={data} ctx={ctx} period={period} />
+      ) : tab === 'informe' ? (
+        <ReportTab data={data} ctx={ctx} period={period} series={series} name={name} coach={coach} />
       ) : tab === 'objetivos' ? (
         <GoalsTab data={data} ctx={ctx} series={series} />
       ) : (

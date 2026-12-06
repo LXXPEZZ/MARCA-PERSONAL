@@ -336,3 +336,17 @@ Aaron aprobó el plan de la Fase 1 de la evolución (auditoría en Claude Docs) 
   copie su web (Cloud Functions, plan Blaze) y se rompería al cambiar su web. Por eso se importa a mano.
 - Tope de competiciones subido de 30 a 60 (una temporada entera de liga), también en las reglas.
 - 112 pruebas OK (4 de importación y equipo, 1 de reglas ampliada).
+
+## 06/12/2026 · Rendimiento en rojo en el menú e Informes
+
+- **Rendimiento en rojo también en el menú**: el botón del menú (móvil y ordenador) usa el color de su sección al estar
+  dentro (`NavItem.theme`): Rendimiento en rojo y Nutrición en lima. También la tarjeta de Rendimiento de la ficha.
+- **Informes** (pestaña «Informe» de Mi Progreso, y tarjeta «Informe» en la ficha del cliente para el entrenador):
+  - Hoja del periodo elegido (7 días a todo): entrenos (número, semanas con entreno, tiempo, series, volumen y comparación
+    con el periodo anterior), fuerza de los ejercicios más trabajados (1RM estimado), bienestar medio, composición corporal,
+    pruebas de rendimiento (del último dato anterior al periodo al último dentro), objetivos y notas.
+  - «Guardar en PDF o imprimir» usa la impresión del navegador (A4, solo la hoja, fondo blanco): sin servidor ni coste.
+    Las notas no se guardan en la app.
+  - CSV para Excel (separador «;», coma decimal y acentos) de entrenamientos (una fila por serie), medidas y rendimiento.
+  - Lógica en `src/lib/report.ts`, pantalla en `src/features/progress/ReportTab.tsx`. Sin colecciones ni reglas nuevas.
+- 117 pruebas OK (5 nuevas de informes).
