@@ -71,6 +71,15 @@ export function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="Fotos de progreso">
+        <p>
+          Si decides subir fotos de tu cuerpo para ver tu evolución, se reducen en tu móvil (se quitan los datos ocultos del archivo, como la
+          ubicación) y se guardan comprimidas en tu cuenta, en los servidores de Firebase en la Unión Europea. Solo las ves tú. Tu entrenador
+          solo ve las que compartas expresamente con él, y puedes dejar de compartirlas o borrarlas en cualquier momento; al borrarlas se
+          eliminan del todo. Subirlas es opcional y se incluyen en la descarga de tus datos.
+        </p>
+      </Section>
+
       <Section title="ALM Nutrition">
         <p>
           Si usas ALM Nutrition, tratamos además tus respuestas al cuestionario nutricional: objetivos, actividad, hábitos y gustos y, si los indicas, alergias, intolerancias, restricciones alimentarias, suplementos y si tienes una
