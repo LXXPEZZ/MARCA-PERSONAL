@@ -1,3 +1,4 @@
+import { sessionCompliance } from './compliance'
 import type { ProgramDoc } from './programs'
 import type { ClientDoc, SessionDoc, Wellness, WithId } from './types'
 
@@ -36,7 +37,7 @@ export function wellnessWarnings(w: Wellness | undefined): string[] {
 
 export interface Attention {
   client: WithId<ClientDoc>
-  reason: 'inactive' | 'wellness' | 'noProgram'
+  reason: 'inactive' | 'wellness' | 'noProgram' | 'plan'
   text: string
   /** Para ordenar: lo más urgente primero. */
   weight: number
@@ -105,6 +106,13 @@ export function computeDashboard(
     }
     const warn = last && days != null && days <= 7 ? wellnessWarnings(last.wellness) : []
     if (warn.length) attention.push({ client: c, reason: 'wellness', text: `Último entreno: ${warn.join(', ')}`, weight: 40 })
+    // Último entreno muy lejos del plan: pocas series hechas o mucho más al fallo de lo previsto.
+    if (last && days != null && days <= 7) {
+      const p = sessionCompliance(last)
+      const harder = p.deviations.filter((d) => d.kind === 'harder').length
+      if (p.ratio < 0.7) attention.push({ client: c, reason: 'plan', text: `Último entreno: ${p.setsDone} de ${p.setsPlanned} series del plan`, weight: 35 })
+      else if (harder) attention.push({ client: c, reason: 'plan', text: `Último entreno: más al fallo de lo previsto en ${harder} ${harder === 1 ? 'ejercicio' : 'ejercicios'}`, weight: 30 })
+    }
     if (!withActiveProgram.has(c.id)) attention.push({ client: c, reason: 'noProgram', text: 'Sin rutina activa', weight: 10 })
   }
   attention.sort((a, b) => b.weight - a.weight || a.client.displayName.localeCompare(b.client.displayName, 'es'))

@@ -5,6 +5,7 @@ import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
 import { canCorrectSession, correctSession, deleteSession, sessionSummary } from '../../lib/sessions'
 import { WellnessSummary } from './Wellness'
+import { sessionCompliance } from '../../lib/compliance'
 import type { SessionDoc, SessionExercise, WithId } from '../../lib/types'
 import { useAuth } from '../auth/AuthProvider'
 import { SESSION_RPE_LABELS } from './SessionRpe'
@@ -20,6 +21,7 @@ export function SessionCard({ session, defaultOpen = false }: { session: WithId<
   const canFix = Boolean(uid) && canCorrectSession(session, uid, auth.status === 'trainer')
   const [editing, setEditing] = useState(false)
   const s = sessionSummary(session)
+  const plan = sessionCompliance(session)
   const start = session.startedAt?.toDate()
   const end = session.finishedAt?.toDate()
   const minutes = start && end ? Math.max(1, Math.round((end.getTime() - start.getTime()) / 60000)) : null
@@ -51,6 +53,16 @@ export function SessionCard({ session, defaultOpen = false }: { session: WithId<
         <SessionEditor session={session} onClose={() => setEditing(false)} />
       ) : (
       <div className="flex flex-col gap-4 border-t border-line p-4">
+        {plan.deviations.length > 0 && (
+          <div className="flex flex-col gap-1 rounded-xl border border-warning/40 px-3 py-2 text-sm">
+            <p className="font-semibold text-warning">Diferencias con el plan</p>
+            <ul className="list-disc pl-5 text-muted">
+              {plan.deviations.map((d, i) => (
+                <li key={i}>{d.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {session.notes && (
           <p className="whitespace-pre-line rounded-xl bg-accent-soft px-3 py-2 text-sm">
             <span className="font-semibold">General: </span>

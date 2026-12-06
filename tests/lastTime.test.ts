@@ -77,3 +77,67 @@ describe('la última vez', () => {
     expect(repRange('AMRAP')).toBeNull()
   })
 })
+
+import { loadRatio, sessionCompliance, sessionLoad, weeklyLoad } from '../src/lib/compliance'
+
+describe('planificado frente a hecho', () => {
+  const ex = (planned: Record<string, string>, sets: { reps: number; rir?: number; done?: boolean }[]) => ({
+    exerciseId: 'x',
+    name: 'A. Sentadilla',
+    videoUrl: '',
+    notes: '',
+    planned: { sets: '', reps: '', rest: '', notes: '', ...planned },
+    sets: sets.map((x) => ({ weightKg: 100, reps: x.reps, rir: x.rir ?? null, rpe: null, notes: '', done: x.done ?? true })),
+  })
+
+  it('cuenta series hechas y avisa de series que faltan, repeticiones cortas y RIR lejos del plan', () => {
+    const c = sessionCompliance({ exercises: [ex({ reps: '5', rir: '2' }, [{ reps: 5, rir: 0 }, { reps: 4, rir: 0 }, { reps: 5, done: false }])] })
+    expect(c).toMatchObject({ setsDone: 2, setsPlanned: 3 })
+    expect(c.deviations.map((d) => d.kind)).toEqual(['missedSets', 'lowReps', 'harder'])
+    expect(c.deviations[0].text).toContain('Sentadilla: 2 de 3')
+    const easy = sessionCompliance({ exercises: [ex({ reps: '8-10', rir: '1' }, [{ reps: 10, rir: 4 }])] })
+    expect(easy.deviations.map((d) => d.kind)).toEqual(['easier'])
+    expect(sessionCompliance({ exercises: [ex({ reps: '5', rir: '2' }, [{ reps: 5, rir: 2 }])] }).deviations).toEqual([])
+  })
+})
+
+describe('carga semanal', () => {
+  const NOW = new Date(2026, 11, 6, 20) // domingo
+  const s = (iso: string, rpe: number | null, minutes = 60) => {
+    const start = new Date(`${iso}T18:00:00`)
+    return { status: 'completed' as const, sessionRpe: rpe, startedAt: Timestamp.fromDate(start), finishedAt: Timestamp.fromDate(new Date(start.getTime() + minutes * 60000)) }
+  }
+
+  it('carga = esfuerzo × minutos, con un tope de 4 horas', () => {
+    expect(sessionLoad(s('2026-12-01', 7, 60))).toBe(420)
+    expect(sessionLoad(s('2026-12-01', 5, 600))).toBe(1200)
+    expect(sessionLoad(s('2026-12-01', null))).toBeNull()
+  })
+
+  it('suma por semana de lunes a domingo y compara con la media de las 3 anteriores', () => {
+    const list = [s('2026-11-10', 5), s('2026-11-17', 5), s('2026-11-24', 5), s('2026-12-01', 8), s('2026-12-03', 8), s('2026-12-05', null)]
+    const w = weeklyLoad(list, 4, NOW)
+    expect(w.map((x) => x.week)).toEqual(['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'])
+    expect(w[w.length - 1]).toMatchObject({ load: 960, sessions: 3, missing: 1 })
+    expect(loadRatio(weeklyLoad(list, 4, NOW))).toBeCloseTo(960 / 300, 5)
+  })
+})
+
+import { computeDashboard } from '../src/lib/dashboard'
+
+describe('panel del entrenador', () => {
+  it('avisa si el último entreno se alejó mucho del plan', () => {
+    const now = new Date(2026, 11, 3, 13)
+    const ts = (d: Date) => Timestamp.fromDate(d)
+    const clients = [{ id: 'ana', displayName: 'Ana', status: 'active', trainerId: 't', startDate: ts(new Date(2026, 9, 1)) }] as never
+    const set = (done: boolean, rir: number | null = null) => ({ weightKg: 100, reps: 5, rir, rpe: null, notes: '', done })
+    const exercise = (sets: ReturnType<typeof set>[]) => ({ exerciseId: 'x', name: 'Sentadilla', videoUrl: '', notes: '', planned: { sets: '4', reps: '5', rest: '', notes: '', rir: '3' }, sets })
+    const sessions = [
+      { id: 's', clientId: 'ana', trainerId: 't', status: 'completed', startedAt: ts(new Date(2026, 11, 2, 18)), notes: '', exercises: [exercise([set(true), set(false), set(false), set(false)])] },
+    ] as never
+    const d = computeDashboard(clients, sessions, [{ clientId: 'ana', status: 'active' }], now)
+    expect(d.attention.map((a) => a.text)).toContain('Último entreno: 1 de 4 series del plan')
+    const hard = [{ id: 's', clientId: 'ana', trainerId: 't', status: 'completed', startedAt: ts(new Date(2026, 11, 2, 18)), notes: '', exercises: [exercise([set(true, 0), set(true, 1)])] }] as never
+    expect(computeDashboard(clients, hard, [{ clientId: 'ana', status: 'active' }], now).attention.map((a) => a.text)).toContain('Último entreno: más al fallo de lo previsto en 1 ejercicio')
+  })
+})
