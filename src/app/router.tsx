@@ -28,6 +28,7 @@ import { NutritionHome } from '../features/nutrition/NutritionHome'
 import { NutritionLayout } from '../features/nutrition/NutritionLayout'
 import { NutritionSectionPage } from '../features/nutrition/NutritionSectionPage'
 import { NUTRITION_SECTIONS } from '../features/nutrition/sections'
+import { FEATURES } from '../lib/features'
 import { NutritionProfilePage } from '../features/nutrition/profile/NutritionProfilePage'
 import { PlanPage } from '../features/nutrition/plan/PlanPage'
 import { ChatPage } from '../features/nutrition/chat/ChatPage'
@@ -103,9 +104,10 @@ const nutritionRoute = {
     { index: true, element: <NutritionHome /> },
     { path: 'perfil', element: <NutritionProfilePage /> },
     { path: 'plan', element: <PlanPage /> },
-    { path: 'nutri-ai', element: <ChatPage /> },
+    // Apagados en lib/features.ts: el enlace lleva al inicio de Nutrición (los datos siguen guardados).
+    { path: 'nutri-ai', element: FEATURES.nutriAi ? <ChatPage /> : <Navigate to=".." replace /> },
     { path: 'seguimiento', element: <TrackingPage /> },
-    { path: 'compra', element: <ShoppingPage /> },
+    { path: 'compra', element: FEATURES.shopping ? <ShoppingPage /> : <Navigate to=".." replace /> },
     ...NUTRITION_SECTIONS.filter((s) => !s.ready && s.path !== '').map((s) => ({ path: s.path, element: <NutritionSectionPage path={s.path} /> })),
   ],
 }

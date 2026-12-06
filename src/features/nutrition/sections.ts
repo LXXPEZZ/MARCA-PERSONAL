@@ -1,4 +1,5 @@
 import type { IconName } from '../../components/ui/Icon'
+import { FEATURES, type Feature } from '../../lib/features'
 
 /**
  * Apartados de ALM Nutrition. Cada uno es una ruta hija de `<base>/nutricion`.
@@ -12,6 +13,8 @@ export interface NutritionSection {
   description: string
   icon: IconName
   ready: boolean
+  /** Si depende de un interruptor de `lib/features.ts`, solo se ve cuando está encendido. */
+  feature?: Feature
 }
 
 export const NUTRITION_SECTIONS: NutritionSection[] = [
@@ -38,6 +41,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     description: 'Asistente de nutrición deportiva que conoce tu perfil y tu plan.',
     icon: 'chat',
     ready: true,
+    feature: 'nutriAi',
   },
   {
     path: 'seguimiento',
@@ -54,6 +58,7 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     description: 'Se crea sola con tu plan, agrupada por categorías. Marca, edita o añade productos.',
     icon: 'cart',
     ready: true,
+    feature: 'shopping',
   },
   {
     path: 'perfil',
@@ -64,6 +69,9 @@ export const NUTRITION_SECTIONS: NutritionSection[] = [
     ready: true,
   },
 ]
+
+/** Apartados que se ven ahora (los apagados en `lib/features.ts` no salen). */
+export const VISIBLE_SECTIONS = NUTRITION_SECTIONS.filter((s) => !s.feature || FEATURES[s.feature])
 
 export function sectionByPath(path: string): NutritionSection | undefined {
   return NUTRITION_SECTIONS.find((s) => s.path === path)

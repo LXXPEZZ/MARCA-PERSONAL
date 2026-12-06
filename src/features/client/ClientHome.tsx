@@ -20,6 +20,9 @@ import { ExerciseItem } from '../exercises/ExerciseItem'
 import { useSessions } from '../workout/data'
 import { StreakCard } from './StreakCard'
 import { SessionCard } from '../workout/SessionCard'
+import { Icon } from '../../components/ui/Icon'
+import { countExercises } from '../../lib/programs'
+import { nextDay, sessionTitle } from '../../lib/nextDay'
 
 export function ClientHome() {
   const { user, profile, client, base, mode, trainerId } = useAthlete()
@@ -53,7 +56,7 @@ export function ClientHome() {
         clientId: user.uid,
         trainerId,
         exercises: dayToSessionExercises(day, plannedSetCount, emptySet),
-        title: [program.name, program.weeks.length > 1 ? program.weeks[weekIndex].name : '', day.name].filter(Boolean).join(' · '),
+        title: sessionTitle(program, weekIndex, day),
       },
       (err) => setError(errorMessage(err)),
     )
@@ -61,6 +64,8 @@ export function ClientHome() {
   }
 
   const hasProgram = programs.data.length > 0
+  const main = programs.data[0]
+  const due = main && !sessions.loading ? nextDay(main, sessions.data) : null
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,6 +89,32 @@ export function ClientHome() {
           <Button size="lg" block onClick={() => navigate(`${base}/entrenar/${current.id}`)}>
             Continuar entrenamiento
           </Button>
+        </Card>
+      )}
+
+      {!current && main && due && (
+        <Card className="flex flex-col gap-3 border-accent/50">
+          {due === 'week-done' ? (
+            <>
+              <Eyebrow>Esta semana</Eyebrow>
+              <p className="text-xl font-bold">Semana completada</p>
+              <p className="text-sm text-muted">Has hecho todos los días de {main.name} de esta semana. Descansa o haz algo suave.</p>
+            </>
+          ) : (
+            <>
+              <Eyebrow>Hoy toca</Eyebrow>
+              <div>
+                <p className="text-xl font-bold">{due.day.name}</p>
+                <p className="text-sm text-muted">
+                  {main.name}
+                  {main.weeks.length > 1 && ` · ${main.weeks[due.weekIndex].name}`} · {countExercises(due.day)} ejercicios · {due.done} de {due.total} días hechos esta semana
+                </p>
+              </div>
+              <Button size="lg" block onClick={() => onStartDay(main, due.weekIndex, due.day)}>
+                <Icon name="play" size={16} /> Empezar {due.day.name}
+              </Button>
+            </>
+          )}
         </Card>
       )}
 

@@ -27,6 +27,8 @@ describe('logros', () => {
     const ten = a.find((x) => x.key === 'sesiones-10')!
     expect(ten).toMatchObject({ unlocked: true, date: addDays('2026-09-01', 27) })
     expect(a.find((x) => x.key === 'sesiones-50')).toMatchObject({ unlocked: false, value: 12, target: 50 })
+    // Todas las series hechas: cuentan como entrenos completos.
+    expect(a.find((x) => x.key === 'completos-5')).toMatchObject({ unlocked: true, date: addDays('2026-09-01', 12) })
     // Cada día supera al anterior: 11 récords batidos (el primero no cuenta)
     expect(a.find((x) => x.key === 'records-10')).toMatchObject({ unlocked: true })
     expect(a.find((x) => x.key === 'records-25')).toMatchObject({ value: 11 })
@@ -51,10 +53,10 @@ describe('logros', () => {
       NOW,
     )
     const get = (k: string) => r.list.find((x) => x.key === k)!
-    expect(get('pruebas-5')).toMatchObject({ value: 3, unlocked: false })
+    expect(r.list.find((x) => x.key.startsWith('pruebas') || x.key.startsWith('volumen'))).toBeUndefined()
     expect(get('mejoras-1')).toMatchObject({ unlocked: true, date: '2026-12-01' })
     expect(get('medidas-6')).toMatchObject({ value: 2 })
     expect(get('objetivos-1')).toMatchObject({ unlocked: true, date: '2026-11-20' })
-    expect(nextAchievement(r.list)?.key).toBe('pruebas-5')
+    expect(nextAchievement(r.list)?.key).toBe('medidas-6')
   })
 })

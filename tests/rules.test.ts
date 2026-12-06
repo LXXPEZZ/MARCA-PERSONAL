@@ -437,7 +437,7 @@ describe('entrenamientos realizados', () => {
     }
   }
 
-  it('el cliente empieza, registra con observaciones y termina; luego no se puede cambiar', async () => {
+  it('el cliente empieza, registra con observaciones y termina; luego solo se corrige marcando la fecha', async () => {
     const { lauraDb, exercises } = await setup()
     const ref = doc(collection(lauraDb, 'sessions'))
     await assertSucceeds(setDoc(ref, sessionData(exercises)))
@@ -447,9 +447,10 @@ describe('entrenamientos realizados', () => {
       sets: e.sets.map((x) => ({ ...x, weightKg: 40, reps: 8, rpe: 8, done: true, notes: 'Última costó' })),
     }))
     await assertSucceeds(updateDoc(ref, { exercises: logged, notes: 'Dormí poco', updatedAt: serverTimestamp() }))
-    await assertSucceeds(updateDoc(ref, { status: 'completed', finishedAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(ref, { status: 'completed', finishedAt: serverTimestamp(), updatedAt: serverTimestamp(), sessionRpe: 7 }))
+    // Sin marcar la corrección no se puede cambiar, ni volver a abrirlo.
     await assertFails(updateDoc(ref, { notes: 'cambio', updatedAt: serverTimestamp() }))
-    await assertFails(deleteDoc(ref))
+    await assertFails(updateDoc(ref, { status: 'in_progress', finishedAt: null, updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
 
     const trainerView = await assertSucceeds(getDocs(query(collection(db(TRAINER), 'sessions'), where('clientId', '==', 'laura'), where('trainerId', '==', TRAINER))))
     expect(trainerView.docs[0].data().exercises[0].sets[0].notes).toBe('Última costó')
@@ -483,6 +484,33 @@ describe('entrenamientos realizados', () => {
     const { lauraDb, exercises } = await setup()
     await updateDoc(doc(db(TRAINER), 'clients', 'laura'), { status: 'disabled', updatedAt: serverTimestamp() })
     await assertFails(setDoc(doc(collection(lauraDb, 'sessions')), sessionData(exercises)))
+  })
+
+  it('corregir un entreno terminado: el cliente 7 días, el entrenador siempre, nadie más', async () => {
+    const { lauraDb, exercises } = await setup()
+    const ref = doc(collection(lauraDb, 'sessions'))
+    await setDoc(ref, sessionData(exercises))
+    await updateDoc(ref, { status: 'completed', finishedAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    const fixed = exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, weightKg: 100, reps: 5, done: true })) }))
+    await assertSucceeds(updateDoc(ref, { exercises: fixed, sessionRpe: 8, updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    // Esfuerzo fuera de 1-10, cambiar fechas o dueño: no.
+    await assertFails(updateDoc(ref, { sessionRpe: 11, updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { finishedAt: serverTimestamp(), updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { trainerId: OTHER_TRAINER, updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    // Otro entrenador, no.
+    await assertFails(updateDoc(doc(db(OTHER_TRAINER), 'sessions', ref.id), { notes: 'x', updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    // Su entrenador, sí.
+    await assertSucceeds(updateDoc(doc(db(TRAINER), 'sessions', ref.id), { notes: 'Peso corregido', updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+
+    // Pasados 7 días, el cliente ya no; el entrenador sí puede borrarlo.
+    const old = doc(collection(lauraDb, 'sessions'))
+    await seed(`sessions/${old.id}`, { ...sessionData(exercises), status: 'completed', startedAt: Timestamp.fromMillis(Date.now() - 9 * DAY), finishedAt: Timestamp.fromMillis(Date.now() - 9 * DAY), updatedAt: Timestamp.fromMillis(Date.now() - 9 * DAY) })
+    await assertFails(updateDoc(old, { notes: 'tarde', updatedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    await assertFails(deleteDoc(old))
+    await assertFails(deleteDoc(doc(db(OTHER_TRAINER), 'sessions', old.id)))
+    await assertSucceeds(deleteDoc(doc(db(TRAINER), 'sessions', old.id)))
+    // El reciente lo puede borrar el propio cliente.
+    await assertSucceeds(deleteDoc(ref))
   })
 
   it('interpreta series y descansos planificados', () => {
@@ -964,12 +992,28 @@ describe('modalidades: independiente, entrenador y cliente', () => {
 
   it('alta como entrenador; nadie puede darse de alta como cliente sin invitación', async () => {
     await assertSucceeds(createOwnAccount(db('nuevo', 'nuevo@test.com'), { uid: 'nuevo', email: 'nuevo@test.com', displayName: 'Nuevo', role: 'trainer' }))
+    expect((await getDoc(doc(db('nuevo'), 'settings', 'owner'))).data()?.uid).toBe('nuevo')
+    // La app ya tiene dueño: nadie más puede darse de alta como entrenador, ni sin reclamarla ni reclamándola.
+    await assertFails(createOwnAccount(db('otro2', 'otro2@test.com'), { uid: 'otro2', email: 'otro2@test.com', displayName: 'Otro', role: 'trainer' }))
+    await assertFails(setDoc(doc(db('otro3', 'otro3@test.com'), 'users', 'otro3'), { role: 'trainer', displayName: 'O', email: 'otro3@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db('nuevo'), 'settings', 'owner'), { uid: 'otro2' }))
+    await assertFails(deleteDoc(doc(db('nuevo'), 'settings', 'owner')))
+    // Independiente sigue abierto.
+    await assertSucceeds(createOwnAccount(db('ind2', 'ind2@test.com'), { uid: 'ind2', email: 'ind2@test.com', displayName: 'Ind', role: 'independent' }))
     const d = db('y1', 'y1@test.com')
     await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'client', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
     await assertFails(setDoc(doc(d, 'users', 'y1'), { role: 'admin', displayName: 'Y', email: 'y1@test.com', createdAt: serverTimestamp(), privacyAcceptedAt: serverTimestamp() }))
     // Un cliente que ya existe no puede volver a elegir modalidad.
     await seedClient('laura')
     await assertFails(createOwnAccount(db('laura', 'laura@test.com'), { uid: 'laura', email: 'laura@test.com', displayName: 'Laura', role: 'trainer' }))
+  })
+
+  it('un entrenador con cuenta anterior reclama la app al entrar; otros no pueden', async () => {
+    await assertFails(setDoc(doc(db('laura', 'laura@test.com'), 'settings', 'owner'), { uid: 'laura', createdAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db(TRAINER), 'settings', 'owner'), { uid: OTHER_TRAINER, createdAt: serverTimestamp() }))
+    await assertSucceeds(setDoc(doc(db(TRAINER), 'settings', 'owner'), { uid: TRAINER, createdAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db(OTHER_TRAINER), 'settings', 'owner'), { uid: OTHER_TRAINER, createdAt: serverTimestamp() }))
+    await assertFails(createOwnAccount(db('nuevo', 'nuevo@test.com'), { uid: 'nuevo', email: 'nuevo@test.com', displayName: 'Nuevo', role: 'trainer' }))
   })
 
   it('el independiente usa rutinas, entrenos y medidas propias; ningún entrenador las ve', async () => {

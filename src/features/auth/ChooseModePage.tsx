@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
 import { Icon, type IconName } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
-import { createOwnAccount } from '../../lib/accounts'
+import { createOwnAccount, trainerSignupOpen } from '../../lib/accounts'
 import { errorMessage } from '../../lib/errors'
 import { db } from '../../lib/firebase'
 import { AuthShell } from './AuthShell'
@@ -45,6 +45,15 @@ export function ChooseModePage() {
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // La app tiene un único entrenador (su dueño): si ya existe, «Soy entrenador» no se ofrece.
+  const [trainerOpen, setTrainerOpen] = useState(false)
+  useEffect(() => {
+    let alive = true
+    trainerSignupOpen(db).then((open) => alive && setTrainerOpen(open))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   if (!user) return null
   if (mode === 'client') return <EnterInviteCode signedIn onBack={() => setMode(null)} />
@@ -92,7 +101,7 @@ export function ChooseModePage() {
   return (
     <AuthShell back={false} title="¿Cómo vas a usar ALM Performance?" subtitle="Elige una opción. Se guarda en tu cuenta y no te lo volveremos a preguntar.">
       <ul className="flex flex-col gap-3" aria-label="Modalidades">
-        {MODES.map((m) => (
+        {MODES.filter((m) => m.id !== 'trainer' || trainerOpen).map((m) => (
           <li key={m.id}>
             <button
               type="button"

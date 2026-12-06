@@ -12,6 +12,11 @@ export interface NavItem {
   end?: boolean
   /** Color propio de la sección (p. ej. `theme-performance`): se ve en el menú al estar dentro. */
   theme?: string
+  /**
+   * Perfil: en el móvil no ocupa sitio en la barra de abajo; se abre tocando tu avatar arriba.
+   * Así caben los nombres de todas las secciones.
+   */
+  profile?: boolean
 }
 
 /**
@@ -31,6 +36,7 @@ export function AppShell({
   width?: 'wide' | 'narrow'
 }) {
   const { pathname } = useLocation()
+  const profileItem = nav.find((n) => n.profile)
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
@@ -64,7 +70,13 @@ export function AppShell({
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line/60 bg-bg/80 px-5 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
         <Logo className="h-5 w-auto" />
         <div className="flex items-center gap-1">
-          <Avatar name={name} small />
+          {profileItem ? (
+            <NavLink to={profileItem.to} aria-label="Tu perfil" className="rounded-full p-1 ring-accent transition-shadow aria-[current=page]:ring-2">
+              <Avatar name={name} small />
+            </NavLink>
+          ) : (
+            <Avatar name={name} small />
+          )}
           <button onClick={() => logout()} className="rounded-lg p-2 text-muted transition-colors hover:text-fg" aria-label="Cerrar sesión">
             <Icon name="logout" size={20} />
           </button>
@@ -80,14 +92,13 @@ export function AppShell({
         </div>
       </main>
 
-      <BottomNav nav={nav} />
+      <BottomNav nav={nav.filter((n) => !n.profile)} />
     </div>
   )
 }
 
 function BottomNav({ nav }: { nav: NavItem[] }) {
-  // Con más de 5 secciones no caben todos los nombres: solo se ve el de la sección activa
-  // (los demás siguen ahí para lectores de pantalla).
+  // Con 6 secciones los nombres van un poco más pequeños, pero se ven todos (un icono solo no se entiende).
   const dense = nav.length > 5
   return (
     <nav
@@ -111,7 +122,7 @@ function BottomNav({ nav }: { nav: NavItem[] }) {
               >
                 <Icon name={item.icon} size={21} />
               </span>
-              <span className={dense && !isActive ? 'sr-only' : 'whitespace-nowrap'}>{item.label}</span>
+              <span className={`max-w-full truncate whitespace-nowrap ${dense ? 'text-[10px] tracking-tight' : ''}`}>{item.label}</span>
             </>
           )}
         </NavLink>

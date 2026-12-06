@@ -5,6 +5,9 @@ import { Card } from '../../components/ui/Card'
 import { Select } from '../../components/ui/Select'
 import { activityBuckets, activityHeatmap, consistency, exerciseHistory, inPeriod, PERIODS, wellnessAverages, type PeriodKey } from '../../lib/progress'
 import type { ProgressContext, ProgressData } from './derive'
+import { loadRatio, weeklyLoad } from '../../lib/compliance'
+import type { ActivityCalendarDoc } from '../../lib/nutrition/types'
+import { useDocLive } from '../nutrition/data'
 import { Evolution } from './Evolution'
 import { Empty, SectionTitle, Segmented, num, shortDate } from './ui'
 
@@ -122,6 +125,7 @@ export function TrainingTab({ data, ctx, period }: { data: ProgressData; ctx: Pr
         <p className="text-xs text-faint">Semanas con algún entrenamiento en el periodo: {trainedWeeks}.</p>
       </Card>
 
+      <LoadCard data={data} ctx={ctx} />
       <StrengthCard exercises={exercises} period={period} />
       <WellnessCard items={wellness} />
     </div>
@@ -205,6 +209,72 @@ function WellnessCard({ items }: { items: ReturnType<typeof wellnessAverages> })
           })}
         </ul>
       )}
+    </Card>
+  )
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+const dayFmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric' })
+
+/**
+ * CARGA SEMANAL: esfuerzo de la sesión (1-10) × minutos, sumado por semana (método de Foster).
+ * Compara esta semana con la media de las 3 anteriores y avisa si sube de golpe, mirando los partidos del calendario.
+ */
+function LoadCard({ data, ctx }: { data: ProgressData; ctx: ProgressContext }) {
+  const calendar = useDocLive<ActivityCalendarDoc>('activityCalendars', ctx.athleteId)
+  const weeks = useMemo(() => weeklyLoad(data.sessions, 8), [data.sessions])
+  const ratio = loadRatio(weeks)
+  const current = weeks[weeks.length - 1]
+  const anyRpe = weeks.some((w) => w.load > 0)
+  const missing = weeks.reduce((n, w) => n + w.missing, 0)
+  const today = new Date()
+  const in7 = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7)
+  const matches = (calendar.data?.competitions ?? []).filter((c) => c.date >= isoDay(today) && c.date <= isoDay(in7)).sort((a, b) => a.date.localeCompare(b.date))
+  const who = ctx.you ? 'tu' : 'su'
+
+  let advice: { tone: 'ok' | 'warn' | 'info'; text: string } | null = null
+  if (ratio != null && ratio > 1.5)
+    advice = { tone: 'warn', text: `La carga de esta semana es ${num(ratio, 1)} veces la media de las 3 anteriores. Subir tanto de golpe aumenta la fatiga${matches.length ? ' y hay partido en los próximos días' : ''}: mejor repartir o bajar algo.` }
+  else if (ratio != null && ratio < 0.6 && current.sessions > 0)
+    advice = { tone: 'info', text: `Semana bastante más suave que las anteriores (${num(ratio, 1)} veces la media).${matches.length ? ' Bien si es para llegar fresco al partido.' : ''}` }
+  else if (ratio != null) advice = { tone: 'ok', text: `Carga parecida a las semanas anteriores (${num(ratio, 1)} veces la media).` }
+
+  return (
+    <Card className="flex flex-col gap-5 animate-enter">
+      <SectionTitle
+        icon="activity"
+        title="Carga semanal"
+        text="Esfuerzo de cada sesión (1-10) × minutos, sumado por semana. Se pide al terminar cada entreno."
+      />
+      {!anyRpe ? (
+        <p className="text-sm text-faint">
+          Aún no hay entrenos con el esfuerzo de la sesión. Al terminar el próximo, indica cuánto ha costado (1-10) y aquí verás {who} carga semana a semana.
+        </p>
+      ) : (
+        <>
+          <BarChart
+            title="Carga semanal"
+            label="unidades de carga"
+            format={(v) => num(v)}
+            data={weeks.map((w, i) => {
+              const [y, m, d] = w.week.split('-').map(Number)
+              const start = new Date(y, m - 1, d)
+              return { key: w.week, label: i === weeks.length - 1 ? 'Esta' : shortDate.format(start).replace('.', ''), full: `Semana del ${shortDate.format(start)}`, count: Math.round(w.load) }
+            })}
+          />
+          {advice && (
+            <p className={`rounded-xl px-3 py-2 text-sm ${advice.tone === 'warn' ? 'bg-warning/15 text-warning' : 'bg-surface text-muted'}`}>{advice.text}</p>
+          )}
+        </>
+      )}
+      {matches.length > 0 && (
+        <p className="text-sm">
+          <span className="font-semibold">Próximos días: </span>
+          {matches.map((c) => `${c.name || 'Partido'} (${dayFmt.format(new Date(`${c.date}T12:00:00`))})`).join(' · ')}
+        </p>
+      )}
+      {missing > 0 && anyRpe && <p className="text-xs text-faint">{missing} entrenos sin esfuerzo indicado no suman carga.</p>}
     </Card>
   )
 }

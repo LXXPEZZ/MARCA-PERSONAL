@@ -85,13 +85,47 @@ export function saveSessionProgress(
   updateDoc(doc(db, 'sessions', id), { ...progressFields(data), updatedAt: serverTimestamp() }).catch(onError)
 }
 
-export function finishSession(db: Firestore, id: string, data: SessionProgress, onError: (err: unknown) => void) {
+export function finishSession(db: Firestore, id: string, data: SessionProgress & { sessionRpe?: number | null }, onError: (err: unknown) => void) {
   updateDoc(doc(db, 'sessions', id), {
     ...progressFields(data),
+    ...(data.sessionRpe ? { sessionRpe: data.sessionRpe } : {}),
     status: 'completed',
     finishedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }).catch(onError)
+}
+
+/**
+ * Corrige un entrenamiento ya terminado (un peso mal escrito, una serie que no se hizo…).
+ * Lo puede hacer el entrenador siempre y el cliente durante 7 días (el independiente, siempre). Queda marcado con la fecha.
+ */
+export function correctSession(db: Firestore, id: string, data: SessionProgress & { sessionRpe?: number | null }) {
+  return updateDoc(doc(db, 'sessions', id), {
+    ...progressFields(data),
+    ...(data.sessionRpe ? { sessionRpe: data.sessionRpe } : {}),
+    updatedAt: serverTimestamp(),
+    editedAt: serverTimestamp(),
+  })
+}
+
+/** Borra un entrenamiento terminado (por ejemplo, uno registrado por error). */
+export function deleteSession(db: Firestore, id: string) {
+  return deleteDoc(doc(db, 'sessions', id))
+}
+
+/** ¿Puede esta persona corregir o borrar este entrenamiento terminado? Mismo criterio que las reglas de Firestore. */
+export function canCorrectSession(
+  s: Pick<SessionDoc, 'status' | 'clientId' | 'trainerId' | 'finishedAt'>,
+  uid: string,
+  isTrainer: boolean,
+  now = Date.now(),
+): boolean {
+  if (s.status !== 'completed') return false
+  if (isTrainer && s.trainerId === uid) return true
+  if (s.clientId !== uid) return false
+  if (s.trainerId === uid) return true
+  const end = s.finishedAt?.toMillis?.()
+  return end != null && now - end < 7 * 24 * 60 * 60 * 1000
 }
 
 export function discardSession(db: Firestore, id: string, onError: (err: unknown) => void) {

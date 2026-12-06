@@ -102,6 +102,19 @@ export interface ExerciseHistory {
 const norm = (name: string) => name.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 /**
+ * Nombre del ejercicio sin la letra del bloque de la rutina: «A. Sentadilla» y «B2. Sentadilla» → «Sentadilla».
+ * Así el mismo ejercicio suma en la misma gráfica aunque cambie de bloque o se haga fuera de una rutina.
+ */
+export function baseExerciseName(name: string): string {
+  return name.trim().replace(/^[A-Z]\d{0,2}\.\s+/, '').trim()
+}
+
+/** Clave para agrupar un ejercicio: sin letra de bloque, sin mayúsculas ni tildes. */
+export function exerciseKey(name: string): string {
+  return norm(baseExerciseName(name))
+}
+
+/**
  * Evolución de la fuerza por ejercicio, a partir de las series registradas.
  * Un punto por día; se agrupan los ejercicios con el mismo nombre (sin importar mayúsculas ni tildes).
  * Ordenados por cuántos días se han hecho (los más trabajados primero).
@@ -114,9 +127,9 @@ export function exerciseHistory(sessions: (Session & { id: string })[]): Exercis
     for (const e of s.exercises) {
       const sets = e.sets.filter((x) => x.done && (x.weightKg ?? 0) > 0 && (x.reps ?? 0) > 0)
       if (!sets.length) continue
-      const key = norm(e.name)
+      const key = exerciseKey(e.name)
       if (!key) continue
-      const entry = map.get(key) ?? { name: e.name.trim(), days: new Map() }
+      const entry = map.get(key) ?? { name: baseExerciseName(e.name), days: new Map() }
       let bestE = 0
       let best = ''
       let top = 0

@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, writeBatch, type Firestore } from 'firebase/firestore'
+import { doc, getDoc, serverTimestamp, setDoc, writeBatch, type Firestore } from 'firebase/firestore'
 import { currentTimezone } from './invites'
 
 /**
@@ -23,6 +23,8 @@ export async function createOwnAccount(
     createdAt: serverTimestamp(),
     privacyAcceptedAt: serverTimestamp(),
   })
+  // El primer entrenador es el dueño de la app: después nadie más puede darse de alta como entrenador.
+  if (role === 'trainer') batch.set(doc(db, 'settings', 'owner'), { uid, createdAt: serverTimestamp() })
   if (role === 'independent') {
     batch.set(doc(db, 'clients', uid), {
       trainerId: uid,
@@ -38,4 +40,27 @@ export async function createOwnAccount(
     })
   }
   await batch.commit()
+}
+
+/** ¿Se puede todavía dar de alta un entrenador? (No, si la app ya tiene dueño.) */
+export async function trainerSignupOpen(db: Firestore): Promise<boolean> {
+  try {
+    return !(await getDoc(doc(db, 'settings', 'owner'))).exists()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Si el entrenador ya tenía cuenta de antes de este cambio, reclama la app al entrar en su panel.
+ * Solo funciona si nadie la ha reclamado; si ya hay dueño, no hace nada.
+ */
+export async function claimOwnerIfMissing(db: Firestore, uid: string): Promise<void> {
+  try {
+    const ref = doc(db, 'settings', 'owner')
+    if ((await getDoc(ref)).exists()) return
+    await setDoc(ref, { uid, createdAt: serverTimestamp() })
+  } catch {
+    // Sin conexión o ya reclamada: se intentará la próxima vez.
+  }
 }

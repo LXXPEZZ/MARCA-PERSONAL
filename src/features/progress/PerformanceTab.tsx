@@ -1,23 +1,12 @@
 import { useMemo, useState } from 'react'
-import { RadarChart } from '../../components/charts/RadarChart'
 import { Card } from '../../components/ui/Card'
 import { Select } from '../../components/ui/Select'
 import { CATEGORIES, TEST_BY_KEY, change, formatValue, type CategoryKey } from '../../lib/performance'
-import { evaluationDates, inPeriod, radarScores, valueAt, type PeriodKey } from '../../lib/progress'
+import { evaluationDates, inPeriod, valueAt, type PeriodKey } from '../../lib/progress'
 import { allPerfSeries, seriesName, type PerfRow, type ProgressContext, type ProgressData } from './derive'
 import { Evolution } from './Evolution'
 import { Chips, DeltaText, Empty, SectionTitle, fmtISO, num } from './ui'
 
-const CAT_KEYS = CATEGORIES.map((c) => c.key)
-const RADAR_AXES = [
-  { key: 'strength', label: 'Fuerza' },
-  { key: 'power', label: 'Potencia' },
-  { key: 'speed', label: 'Velocidad' },
-  { key: 'endurance', label: 'Resistencia' },
-  { key: 'agility', label: 'Agilidad' },
-  { key: 'mobility', label: 'Movilidad' },
-]
-const betterOf = (t: string) => TEST_BY_KEY.get(t)?.better ?? 'higher'
 
 /** RENDIMIENTO DEPORTIVO: lee las pruebas del apartado RENDIMIENTO (no hay otro registro) y las convierte en gráficas. */
 export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx: ProgressContext; period: PeriodKey }) {
@@ -41,11 +30,27 @@ export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx:
 
   const from = dates.includes(a) ? a : dates[0]
   const to = dates.includes(b) ? b : dates[dates.length - 1]
-  const before = radarScores(series, from, betterOf, CAT_KEYS)
-  const after = radarScores(series, to, betterOf, CAT_KEYS)
-  const scores = (r: typeof after) => Object.fromEntries(CAT_KEYS.map((k) => [k, r[k].score]))
+  // Resumen por capacidad: cuántas pruebas mejoran, empeoran o siguen igual entre las dos evaluaciones.
+  // Sustituye al radar de 0 a 100, que comparaba con la propia mejor marca y casi siempre marcaba 100.
+  const summary = CATEGORIES.map((c) => {
+    let up = 0
+    let down = 0
+    let same = 0
+    for (const s of series) {
+      if (s.category !== c.key) continue
+      const t = TEST_BY_KEY.get(s.test)
+      const x = valueAt(s, from)
+      const y = valueAt(s, to)
+      if (!t || !x || !y || x.id === y.id) continue
+      const ch = change(t, x.value, y.value)
+      if (ch.same) same++
+      else if (ch.better) up++
+      else down++
+    }
+    return { ...c, up, down, same }
+  }).filter((c) => c.up + c.down + c.same > 0)
   const dateOpts = dates.map((d) => [d, fmtISO(d)] as [string, string])
-  const counts = Object.fromEntries(CAT_KEYS.map((k) => [k, data.tests.filter((t) => t.category === k).length]))
+  const counts = Object.fromEntries(CATEGORIES.map((c) => c.key).map((k) => [k, data.tests.filter((t) => t.category === k).length]))
   const shown = series.filter((s) => category === 'all' || s.category === category)
 
   return (
@@ -68,29 +73,25 @@ export function PerformanceTab({ data, ctx, period }: { data: ProgressData; ctx:
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Card className="flex flex-col gap-5 animate-enter">
-          <SectionTitle icon="radar" title="Perfil de rendimiento" text="Cada capacidad, de 0 a 100 respecto a tu mejor marca personal." />
-          <RadarChart
-            axes={RADAR_AXES}
-            title="Perfil de rendimiento"
-            series={
-              dates.length > 1 && from !== to
-                ? [
-                    { name: fmtISO(from), values: scores(before), tone: 'ghost' },
-                    { name: fmtISO(to), values: scores(after), tone: 'main' },
-                  ]
-                : [{ name: fmtISO(to), values: scores(after), tone: 'main' }]
-            }
-          />
-          <details className="rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
-            <summary className="cursor-pointer font-medium text-fg">¿Cómo se calcula?</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>Para cada prueba se toma el último resultado hasta la fecha elegida y se compara con la mejor marca personal de esa prueba.</li>
-              <li>Si más es mejor (saltos, fuerza, Cooper): resultado ÷ mejor marca × 100. Si menos es mejor (sprints, agilidad): mejor marca ÷ resultado × 100.</li>
-              <li>Cada capacidad es la media de sus pruebas. 100 significa estar en el mejor nivel personal en todas.</li>
-              <li>No usa baremos de población. Las pruebas con valores negativos o cero no entran. Sin pruebas: «Sin datos».</li>
+        <Card className="flex flex-col gap-4 animate-enter">
+          <SectionTitle icon="radar" title="Qué ha mejorado" text={summary.length ? `Por capacidad, de ${fmtISO(from)} a ${fmtISO(to)}.` : 'Con dos evaluaciones de la misma prueba verás qué mejora y qué no.'} />
+          {summary.length > 0 && (
+            <ul className="flex flex-col divide-y divide-line">
+              {summary.map((c) => (
+                <li key={c.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="flex gap-3 tabular-nums">
+                    {c.up > 0 && <span className="text-success">▲ {c.up} mejora{c.up > 1 ? 'n' : ''}</span>}
+                    {c.down > 0 && <span className="text-danger">▼ {c.down} empeora{c.down > 1 ? 'n' : ''}</span>}
+                    {c.same > 0 && <span className="text-faint">= {c.same} igual</span>}
+                  </span>
+                </li>
+              ))}
             </ul>
-          </details>
+          )}
+          <p className="text-xs text-faint">
+            Los cambios muy pequeños pueden ser ruido de la medición (cronometrar a mano, cansancio del día). Repite las pruebas en condiciones parecidas: misma hora, mismo calentamiento y mismo suelo.
+          </p>
         </Card>
 
         <Card className="flex flex-col gap-5 animate-enter">

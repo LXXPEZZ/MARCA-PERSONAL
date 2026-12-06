@@ -1,13 +1,13 @@
 import { useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { RadarChart } from '../../components/charts/RadarChart'
 import { Card } from '../../components/ui/Card'
 import { Icon, type IconName } from '../../components/ui/Icon'
 import { Notice } from '../../components/ui/Notice'
 import { Spinner } from '../../components/ui/Spinner'
 import type { Sex } from '../../lib/bodycomp'
-import { CATEGORIES, TEST_BY_KEY, formatValue } from '../../lib/performance'
-import { PERIODS, evaluationDates, inPeriod, radarScores, sessionsInPeriod, type PeriodKey } from '../../lib/progress'
+import { TEST_BY_KEY, formatValue } from '../../lib/performance'
+import { PERIODS, evaluationDates, inPeriod, sessionsInPeriod, type PeriodKey } from '../../lib/progress'
+import { personalRecords } from '../../lib/achievements'
 import { useMeasurements } from '../measurements/data'
 import { usePerformanceTests } from '../performance/data'
 import { useSessions } from '../workout/data'
@@ -20,16 +20,17 @@ import { PhotosTab } from './PhotosTab'
 import { PhysicalTab } from './PhysicalTab'
 import { ReportTab } from './ReportTab'
 import { TrainingTab } from './TrainingTab'
-import { DeltaText, Empty, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
+import { DeltaText, ProgressBar, Segmented, SectionTitle, fmtISO, num, trendOf } from './ui'
 
 type Tab = 'resumen' | 'fisico' | 'fotos' | 'entrenamiento' | 'rendimiento' | 'objetivos' | 'logros' | 'informe'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  // Orden por uso: lo que se mira cada semana primero; fotos, logros e informe al final.
   { key: 'resumen', label: 'Resumen', icon: 'home' },
-  { key: 'fisico', label: 'Físico', icon: 'scale' },
-  { key: 'fotos', label: 'Fotos', icon: 'user' },
   { key: 'entrenamiento', label: 'Entrenamiento', icon: 'calendar' },
   { key: 'rendimiento', label: 'Rendimiento', icon: 'activity' },
+  { key: 'fisico', label: 'Físico', icon: 'scale' },
   { key: 'objetivos', label: 'Objetivos', icon: 'target' },
+  { key: 'fotos', label: 'Fotos', icon: 'user' },
   { key: 'logros', label: 'Logros', icon: 'bolt' },
   { key: 'informe', label: 'Informe', icon: 'clipboard' },
 ]
@@ -178,7 +179,7 @@ function Summary({ data, ctx, period, series, go }: { data: ProgressData; ctx: P
   const states = active.map((g) => ({ g, ...goalState(g, data, series) }))
   const withProgress = states.filter((x) => x.progress != null)
   const avg = withProgress.length ? withProgress.reduce((a, x) => a + x.progress!, 0) / withProgress.length : null
-  const radar = lastEval ? radarScores(series, lastEval, (t) => TEST_BY_KEY.get(t)?.better ?? 'higher', CATEGORIES.map((c) => c.key)) : null
+  const records = personalRecords(data.sessions).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   const recent = [...data.tests].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   const big = 'font-display text-3xl font-extrabold tabular-nums'
 
@@ -254,22 +255,26 @@ function Summary({ data, ctx, period, series, go }: { data: ProgressData; ctx: P
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col gap-4 animate-enter">
-          <SectionTitle icon="radar" title="Perfil de rendimiento" text={lastEval ? `Hasta la evaluación del ${fmtISO(lastEval)}. 100 = tu mejor marca personal.` : undefined} />
-          {radar ? (
-            <RadarChart
-              axes={[
-                { key: 'strength', label: 'Fuerza' },
-                { key: 'power', label: 'Potencia' },
-                { key: 'speed', label: 'Velocidad' },
-                { key: 'endurance', label: 'Resistencia' },
-                { key: 'agility', label: 'Agilidad' },
-                { key: 'mobility', label: 'Movilidad' },
-              ]}
-              series={[{ name: 'Actual', values: Object.fromEntries(Object.entries(radar).map(([k, v]) => [k, v.score])), tone: 'main' }]}
-              title="Perfil de rendimiento actual"
-            />
+          <SectionTitle icon="dumbbell" title="Récords de fuerza" text="Mejor serie de cada ejercicio según su 1RM estimado. Los más recientes primero." />
+          {records.length ? (
+            <ul className="flex flex-col divide-y divide-line">
+              {records.map((r) => (
+                <li key={r.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{r.name}</span>
+                    <span className="block text-xs text-faint tabular-nums">
+                      {r.best} · {fmtISO(r.date)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-display font-bold tabular-nums">{num(r.e1rm, 1)} kg</span>
+                    <span className="block text-xs text-faint">1RM estimado</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <Empty title="Sin evaluaciones" text="Registra tu primera prueba en RENDIMIENTO para ver el perfil." to={ctx.perfLink} cta="Registrar primera evaluación" />
+            <p className="text-sm text-faint">Aún no hay récords. Aparecen cuando superas tu mejor serie en un ejercicio.</p>
           )}
         </Card>
 

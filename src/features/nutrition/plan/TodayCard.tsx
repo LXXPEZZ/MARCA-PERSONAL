@@ -1,3 +1,4 @@
+import { FEATURES } from '../../../lib/features'
 import { Link } from 'react-router-dom'
 import { Card } from '../../../components/ui/Card'
 import { Icon } from '../../../components/ui/Icon'
@@ -119,9 +120,11 @@ export function TodayCard({
         <Link to="seguimiento" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
           Apuntar mi día <Icon name="back" size={16} className="rotate-180" />
         </Link>
-        <Link to="nutri-ai" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
-          Preguntar a Nutri AI <Icon name="back" size={16} className="rotate-180" />
-        </Link>
+        {FEATURES.nutriAi && (
+          <Link to="nutri-ai" className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+            Preguntar a Nutri AI <Icon name="back" size={16} className="rotate-180" />
+          </Link>
+        )}
       </div>
     </Card>
   )

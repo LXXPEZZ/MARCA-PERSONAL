@@ -7,7 +7,7 @@ const nav: NavItem[] = [
   { to: '/cliente/progreso', label: 'Progreso', icon: 'chart' },
   { to: '/cliente/rendimiento', label: 'Rendimiento', icon: 'activity', theme: 'theme-performance' },
   { to: '/cliente/nutricion', label: 'Nutrición', icon: 'leaf', theme: 'theme-nutrition' },
-  { to: '/cliente/perfil', label: 'Perfil', icon: 'user' },
+  { to: '/cliente/perfil', label: 'Perfil', icon: 'user', profile: true },
 ]
 
 export function ClientLayout() {
