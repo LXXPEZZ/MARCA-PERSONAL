@@ -33,3 +33,21 @@ describe('descanso entre series', () => {
     expect(nextPending([ex('Press', [true, false])], 0, 1)).toBeNull()
   })
 })
+
+describe('descanso guardado', () => {
+  it('se retoma solo en la misma sesión y si no acabó hace mucho', async () => {
+    const store = new Map<string, string>()
+    globalThis.localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    } as Storage
+    const { loadActiveRest, saveActiveRest } = await import('../src/lib/rest')
+    saveActiveRest({ sessionId: 's1', end: 100_000, total: 90, fromPlan: false, next: 'Press · serie 2 de 3' })
+    expect(loadActiveRest('s1', 90_000)?.total).toBe(90)
+    expect(loadActiveRest('s2', 90_000)).toBeNull()
+    expect(loadActiveRest('s1', 130_000)).toBeNull()
+    saveActiveRest(null)
+    expect(loadActiveRest('s1', 90_000)).toBeNull()
+  })
+})

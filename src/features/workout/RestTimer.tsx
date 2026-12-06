@@ -15,28 +15,41 @@ function fmt(total: number) {
  */
 export function RestTimer({
   seconds,
+  endsAt,
   next,
   onClose,
   onDurationChange,
+  onTimeChange,
 }: {
   seconds: number
+  /** Hora de fin si se retoma un descanso ya empezado. */
+  endsAt?: number
   /** Qué toca después («Press banca · serie 3 de 4»). */
   next?: string | null
   onClose: () => void
   /** Cuando se cambia la duración a mano (para recordarla). */
   onDurationChange?: (seconds: number) => void
+  /** Cada vez que cambia la hora de fin o la duración (para guardarlas). */
+  onTimeChange?: (end: number, total: number) => void
 }) {
   const [total, setTotal] = useState(seconds)
-  const [end, setEnd] = useState(() => Date.now() + seconds * 1000)
+  const [end, setEnd] = useState(() => endsAt ?? Date.now() + seconds * 1000)
   const [now, setNow] = useState(() => Date.now())
   const left = Math.max(0, Math.ceil((end - now) / 1000))
-  const warned = useRef(false)
-  const finished = useRef(false)
+  // Si se retoma un descanso ya acabado, no vuelve a pitar.
+  const warned = useRef(left <= 3)
+  const finished = useRef(left === 0)
   const closeRef = useRef(onClose)
 
+  const timeRef = useRef(onTimeChange)
   useEffect(() => {
     closeRef.current = onClose
-  }, [onClose])
+    timeRef.current = onTimeChange
+  }, [onClose, onTimeChange])
+
+  useEffect(() => {
+    timeRef.current?.(end, total)
+  }, [end, total])
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 250)

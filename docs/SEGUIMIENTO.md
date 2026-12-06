@@ -431,3 +431,9 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 - Pita 3 s antes y al acabar (sonido generado por el navegador, sin archivos) y vibra. Barra de progreso, −15/+15, botones 1:00/1:30/2:00/3:00 y «Siguiente: ejercicio · serie X de Y».
 - No salta entre ejercicios de una superserie (A1, A2…) ni tras la última serie del entreno. Se cierra solo 20 s después de terminar.
 - Código: src/lib/rest.ts, src/lib/restSound.ts, src/features/workout/RestTimer.tsx. Pruebas: tests/rest.test.ts.
+- La pantalla se queda encendida durante el entreno (Wake Lock, si el navegador lo permite) y el descanso en marcha sigue si se cierra o recarga la app (se guarda en el móvil).
+
+### 07/12 · Fotos: más espacio
+
+- Las fotos se comprimen hasta ~350 KB (antes ~550 KB): caben casi el doble en el 1 GiB gratis.
+- Máximo 60 fotos por persona; al llegar se pide borrar alguna antigua.

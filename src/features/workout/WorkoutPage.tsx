@@ -15,7 +15,8 @@ import { useSession, useSessions } from './data'
 import { lastTimeFor, lastTimeText, newRecords, plannedKg, suggestLoad, type LastTime, type Suggestion } from '../../lib/lastTime'
 import { RestTimer } from './RestTimer'
 import { unlockRestSound } from '../../lib/restSound'
-import { nextPending, rememberRest, rememberedRest, restFor, skipsRest } from '../../lib/rest'
+import { loadActiveRest, nextPending, rememberRest, rememberedRest, restFor, saveActiveRest, skipsRest } from '../../lib/rest'
+import { useWakeLock } from '../../lib/useWakeLock'
 import { SessionRpePicker } from './SessionRpe'
 import { useAthlete } from '../auth/AuthProvider'
 
@@ -281,10 +282,15 @@ export function WorkoutPage() {
   const [notes, setNotes] = useState('')
   const [wellness, setWellness] = useState<Wellness>(EMPTY_WELLNESS)
   const [error, setError] = useState<string | null>(null)
-  const [rest, setRest] = useState<{ seconds: number; fromPlan: boolean; next: string; key: number } | null>(null)
+  const [rest, setRest] = useState<{ seconds: number; fromPlan: boolean; next: string; key: number; endsAt?: number } | null>(() => {
+    const r = loadActiveRest(sessionId)
+    return r ? { seconds: r.total, fromPlan: r.fromPlan, next: r.next, key: 0, endsAt: r.end } : null
+  })
   const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
   const [sessionRpe, setSessionRpe] = useState<number | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  // Pantalla encendida mientras se entrena, para ver el descanso sin desbloquear el móvil.
+  useWakeLock(!!session.data)
   const latest = useRef<SessionProgress | null>(null)
 
   // Se carga una vez desde el servidor (o desde el móvil si no hay conexión); luego manda lo que escribe el cliente.
@@ -347,18 +353,24 @@ export function WorkoutPage() {
     scheduleSave({ exercises: next, notes, wellness })
   }
 
+  function closeRest() {
+    setRest(null)
+    saveActiveRest(null)
+  }
+
   function onSetDone(i: number, s: number) {
     unlockRestSound()
     // Superseries y circuitos (A1, A2…): entre ejercicios del mismo bloque no hay descanso; se descansa al acabar la vuelta.
     if (skipsRest(exercises!, i)) return
     const next = nextPending(exercises!, i, s)
     // Con todo hecho no hace falta descanso.
-    if (!next) return setRest(null)
+    if (!next) return closeRest()
     const r = restFor(exercises![i].planned.rest, rememberedRest())
     setRest({ seconds: r.seconds, fromPlan: r.fromPlan, next: next.label, key: Date.now() })
   }
 
   function onFinish() {
+    saveActiveRest(null)
     window.clearTimeout(timer.current)
     timer.current = undefined
     const records = newRecords(exercises!, history.data, sessionId)
@@ -367,6 +379,7 @@ export function WorkoutPage() {
   }
 
   function onDiscard() {
+    saveActiveRest(null)
     window.clearTimeout(timer.current)
     timer.current = undefined
     discardSession(db, sessionId, onError)
@@ -465,8 +478,10 @@ export function WorkoutPage() {
         <RestTimer
           key={rest.key}
           seconds={rest.seconds}
+          endsAt={rest.endsAt}
           next={rest.next}
-          onClose={() => setRest(null)}
+          onClose={closeRest}
+          onTimeChange={(end, total) => saveActiveRest({ sessionId, end, total, fromPlan: rest.fromPlan, next: rest.next })}
           onDurationChange={(secs) => !rest.fromPlan && rememberRest(secs)}
         />
       )}

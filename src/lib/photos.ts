@@ -2,7 +2,7 @@ import { collection, doc, getDoc, serverTimestamp, updateDoc, writeBatch, type F
 
 /**
  * FOTOS DE PROGRESO, gratis en el plan Spark: Cloud Storage pide el plan Blaze, así que cada foto se reduce y comprime
- * en el móvil (JPEG, lado mayor 1080 px, menos de ~550 KB) y se guarda en Firestore, partida en dos documentos:
+ * en el móvil (JPEG, lado mayor 1080 px, menos de ~350 KB) y se guarda en Firestore, partida en dos documentos:
  * - progressPhotos/{id}: datos pequeños para listar (fecha, postura, notas, si la ve su entrenador).
  * - progressPhotoImages/{id}: la imagen, que solo se descarga al verla.
  * Al dibujarla de nuevo en el navegador se pierden los datos ocultos del archivo (EXIF), como la ubicación GPS.
@@ -33,7 +33,10 @@ export interface ProgressPhotoDoc {
   createdAt: Timestamp
 }
 
-export const PHOTO_LIMITS = { maxSide: 1080, maxChars: 750_000, target: 550_000, notes: 300, inputBytes: 25 * 1024 * 1024 }
+/** Máximo de fotos por persona: el plan gratis da 1 GiB para toda la app (≈ 3.000 fotos en total). */
+export const PHOTOS_PER_PERSON = 60
+
+export const PHOTO_LIMITS = { maxSide: 1080, maxChars: 750_000, target: 350_000, notes: 300, inputBytes: 25 * 1024 * 1024 }
 
 /** Tamaño final manteniendo la proporción y sin pasar de `max` por el lado mayor. */
 export function fitSize(w: number, h: number, max: number): { width: number; height: number } {

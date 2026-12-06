@@ -53,3 +53,33 @@ export function nextPending(exercises: SessionExercise[], i: number, s: number):
   }
   return null
 }
+
+export interface ActiveRest {
+  sessionId: string
+  /** Hora (ms) a la que acaba el descanso. */
+  end: number
+  total: number
+  fromPlan: boolean
+  next: string
+}
+const ACTIVE = 'alm.activeRest'
+
+/** Guarda el descanso en marcha para que siga si se cierra o recarga la app a mitad. */
+export function saveActiveRest(rest: ActiveRest | null) {
+  try {
+    if (rest) localStorage.setItem(ACTIVE, JSON.stringify(rest))
+    else localStorage.removeItem(ACTIVE)
+  } catch {
+    /* sin almacenamiento: no pasa nada */
+  }
+}
+
+/** Descanso guardado de esta sesión, si sigue en marcha (o acabó hace menos de 20 s). */
+export function loadActiveRest(sessionId: string, now = Date.now()): ActiveRest | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(ACTIVE) ?? 'null') as ActiveRest | null
+    return r && r.sessionId === sessionId && typeof r.end === 'number' && r.end > now - 20000 ? r : null
+  } catch {
+    return null
+  }
+}
