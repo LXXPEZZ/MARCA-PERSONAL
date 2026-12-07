@@ -22,7 +22,7 @@ import { useSessions } from '../workout/data'
 import { StreakCard } from './StreakCard'
 import { SessionCard } from '../workout/SessionCard'
 import { Icon } from '../../components/ui/Icon'
-import { countExercises, currentWeekIndex } from '../../lib/programs'
+import { countExercises, currentWeekIndex, daysSinceProgramEnd } from '../../lib/programs'
 import { nextDay, sessionTitle } from '../../lib/nextDay'
 import type { NewRecord } from '../../lib/lastTime'
 
@@ -101,6 +101,14 @@ export function ClientHome() {
       {error && <Notice tone="error">{error}</Notice>}
 
       {current && <UnfinishedCard session={current} onContinue={() => navigate(`${base}/entrenar/${current.id}`)} onError={(e) => setError(errorMessage(e))} />}
+
+      {main && daysSinceProgramEnd(main) != null && (
+        <Notice tone="info">
+          {self
+            ? `Tu rutina «${main.name}» ya ha terminado. Puedes repetir la última semana o crear una nueva en Rutinas.`
+            : `Tu rutina «${main.name}» ya ha terminado. Mientras tu entrenador prepara la siguiente, repites la última semana.`}
+        </Notice>
+      )}
 
       {!current && main && due && (
         <Card className="flex flex-col gap-3 border-accent/50">

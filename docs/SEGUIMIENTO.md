@@ -444,3 +444,4 @@ Revisión completa en `/mnt/project-files/app-entrenamiento/revision-critica.md`
 - Récord en directo: al marcar una serie que supera el mejor 1RM estimado anterior del ejercicio sale «¡Nuevo récord en este ejercicio!» bajo la serie (lastTime.ts: bestE1rmByExercise, isRecordSet).
 - Panel del entrenador: nuevo aviso en «Necesitan atención» cuando la carga semanal (esfuerzo × minutos) de un cliente supera en un 50 % o más la media de sus 3 semanas anteriores (riesgo de sobrecarga).
 - Panel del entrenador: aviso «La rutina X terminó hace N días: prepara la siguiente» cuando una rutina activa ya pasó su última semana (antes el cliente repetía la última semana sin que nadie se enterase). programs.ts: daysSinceProgramEnd.
+- Hoy (cliente e independiente): aviso cuando su rutina ya terminó (repite la última semana hasta que haya una nueva).
